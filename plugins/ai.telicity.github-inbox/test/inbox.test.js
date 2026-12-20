@@ -370,3 +370,46 @@ test("a pending bulk read remains quiet on the next five-minute check", async ()
     Date.now = original;
   }
 });
+
+test("an action never overwrites a worker snapshot that has already announced a new arrival", async () => {
+  const { host, status, notices, values } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  const save = host.storage.set;
+  const saving = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  host.storage.set = async (key, value) => {
+    if (key === "changes") {
+      saving.resolve();
+      await resume.promise;
+    }
+    return save(key, value);
+  };
+  const read = action(host, rows, rows[0], "read");
+  await saving.promise;
+  host.connectors.fetch = async () => response([...threads, { ...threads[0], id: "21" }]);
+  await check();
+  assert.deepEqual(notices, ["1 new notification"]);
+  resume.resolve();
+  await read;
+  assert.ok(values.get("unread").items.some((t) => t.id === "21"));
+  assert.equal(status.at(-1), "3 unread");
+  await check();
+  assert.equal(status.at(-1), "3 unread");
+  assert.deepEqual(notices, ["1 new notification"]);
+});
+
+test("new activity in a thread read between two polls is announced once", async () => {
+  const { host, status, notices } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  await action(host, rows, rows[0], "read");
+  host.connectors.fetch = async () =>
+    response([{ ...threads[0], updated_at: "2026-10-03T11:15:00Z" }, ...threads.slice(1)]);
+  await check();
+  await check();
+  assert.deepEqual(notices, ["1 new notification"]);
+  assert.equal(status.at(-1), "3 unread");
+});

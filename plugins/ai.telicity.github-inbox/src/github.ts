@@ -189,6 +189,7 @@ export type Item = Thread & {
   participating: boolean;
   partial: boolean;
   moreUnread: boolean;
+  listedAt: number;
 };
 export async function list(host: Host, participating: boolean): Promise<Item[]> {
   const id = await account(host);
@@ -204,10 +205,12 @@ export async function list(host: Host, participating: boolean): Promise<Item[]> 
     moreUnread = pending.more;
   }
   const current = reconcile(items, (await changesFor(host, id)).items);
+  const listedAt = Date.now();
   return current.map((item) => ({
     ...item,
     account: id,
     participating,
+    listedAt,
     partial: recent.more,
     moreUnread,
   }));
@@ -262,20 +265,22 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
       : {}),
   });
   check(result);
-  const snapshot = await baselineFor(host, item.account);
   const all = op === "all";
+  const snapshot = all ? await baselineFor(host, item.account) : null;
   const affected = all ? [...(snapshot?.items ?? []), ...rows.filter((r) => r.unread)] : [item];
-  await remember(host, item, affected, remove, result.status === 202);
+  const actions = await remember(host, item, affected, remove, result.status === 202);
   const next = remove
     ? rows.filter((r) => r.id !== item.id)
     : rows.map((r) => (op === "all" || r.id === item.id ? { ...r, unread: false } : r));
-  // Keep the server's poll deadline, but never restore a count from before this write.
-  const items = all ? [] : snapshot?.items.filter((r) => r.id !== item.id);
-  if (snapshot)
-    await host.storage.set("unread", { ...snapshot, items, more: !all && snapshot.more });
-  if (all || !item.moreUnread) await status(host, next.filter((r) => r.unread).length);
-  else if (snapshot?.participating === item.participating && items)
-    await status(host, items.length, snapshot.more);
+  // Only refresh writes the poll snapshot. Never erase an arrival that it already announced.
+  const latest = await baselineFor(host, item.account);
+  if (all) await status(host, 0);
+  else if (
+    latest?.participating === item.participating &&
+    (item.moreUnread || latest.checkedAt >= item.listedAt)
+  ) {
+    await status(host, remaining(latest.items, actions).length, latest.more);
+  } else if (!item.moreUnread) await status(host, next.filter((r) => r.unread).length);
   return next;
 }
 
@@ -284,6 +289,7 @@ interface Snapshot {
   account: string;
   participating: boolean;
   items: Stamp[];
+  checkedAt: number;
   next: number;
   more: boolean;
 }
@@ -299,7 +305,7 @@ type Changes = { account: string; revision: number; items: Change[] };
 async function changesFor(host: Host, account: string): Promise<Changes> {
   const value = (await host.storage.get("changes")) as Changes | null;
   if (value?.account !== account) return { account, revision: 0, items: [] };
-  return { ...value, items: value.items.filter((c) => c.removed || c.until > Date.now()) };
+  return value;
 }
 async function remember(
   host: Host,
@@ -316,17 +322,25 @@ async function remember(
     changes.delete(id);
     changes.set(id, { id, time, removed, until });
   }
+  const items = [...changes.values()].slice(-500);
   await host.storage.set("changes", {
     account: item.account,
     revision: previous.revision + 1,
-    items: [...changes.values()].slice(-500),
+    items,
   });
+  return items;
+}
+// Read stamps also distinguish a later update to a thread read between two polls.
+function remaining(items: Stamp[], actions: Change[]) {
+  const read = new Map(actions.map((c) => [c.id, c.time]));
+  return items.filter((t) => (read.get(t.id) ?? -Infinity) < t.time);
 }
 function reconcile(items: Thread[], actions: Change[]) {
   const changes = new Map(actions.map((c) => [c.id, c]));
   return items.flatMap((row) => {
     const change = changes.get(row.id);
-    if (!change || row.time > change.time) return [row];
+    if (!change || row.time > change.time || (!change.removed && change.until <= Date.now()))
+      return [row];
     return change.removed ? [] : [{ ...row, unread: false }];
   });
 }
@@ -341,7 +355,8 @@ export async function refresh({ host, preferences, launchType }: CommandContext)
     if (background && baseline && baseline.next > Date.now()) return;
     // Last-Modified can stay unchanged when someone reads a thread in another client.
     const page = await load(host, id, participating, false, 10);
-    const next = Date.now() + page.interval * 1000;
+    const checkedAt = Date.now();
+    const next = checkedAt + page.interval * 1000;
     let changes = await changesFor(host, id);
     let items: Stamp[];
     // The view can finish an action while this worker saves its snapshot.
@@ -354,6 +369,7 @@ export async function refresh({ host, preferences, launchType }: CommandContext)
         account: id,
         participating,
         items,
+        checkedAt,
         next,
         more: page.more,
       });
@@ -362,8 +378,10 @@ export async function refresh({ host, preferences, launchType }: CommandContext)
       if (latest.revision === changes.revision) break;
       changes = latest;
     }
-    const previous = new Set((baseline?.items ?? items).map((i) => i.id));
-    const added = items.filter((i) => !previous.has(i.id)).length;
+    const previous = new Set(remaining(baseline?.items ?? [], changes.items).map((i) => i.id));
+    const added = baseline
+      ? remaining(items, changes.items).filter((i) => !previous.has(i.id)).length
+      : 0;
     if (!background) await host.hud(unreadLabel(items.length, page.more));
     else if (added && preferences.notify !== false)
       await host.toast(
