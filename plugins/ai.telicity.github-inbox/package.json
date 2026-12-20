@@ -1,0 +1,105 @@
+{
+  "name": "github-inbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "alpscity-plugin build",
+    "check": "alpscity-plugin check"
+  },
+  "dependencies": {
+    "@alpscity/api": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-api-1.0.0.tgz",
+    "@alpscity/react": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-react-1.0.0.tgz",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-plugin-cli-1.0.0.tgz",
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "alpscity": {
+    "id": "ai.telicity.github-inbox",
+    "title": "GitHub",
+    "version": "1.0.0",
+    "protocol": 1,
+    "main": "dist/plugin.js",
+    "defaultCommand": "notifications",
+    "commands": [
+      {
+        "name": "search-repos",
+        "title": "Search GitHub Repositories",
+        "mode": "view",
+        "keywords": [
+          "github",
+          "repo",
+          "깃허브",
+          "저장소",
+          "검색"
+        ]
+      },
+      {
+        "name": "notifications",
+        "title": "GitHub Notifications",
+        "mode": "view",
+        "subtitle": "Review your inbox",
+        "keywords": [
+          "github",
+          "inbox",
+          "깃허브",
+          "알림"
+        ]
+      },
+      {
+        "name": "check",
+        "title": "Check GitHub Notifications",
+        "mode": "noView",
+        "interval": "5m",
+        "keywords": [
+          "github",
+          "refresh",
+          "깃허브",
+          "알림 확인"
+        ]
+      }
+    ],
+    "permissions": {
+      "network": [
+        "api.github.com"
+      ],
+      "clipboard": true,
+      "connectors": [
+        {
+          "provider": "github",
+          "scopes": [
+            "read",
+            "write"
+          ],
+          "oauthScopes": [
+            "notifications"
+          ],
+          "optional": true
+        }
+      ]
+    },
+    "author": "Telicity",
+    "description": "Search public repositories and manage your GitHub notifications.",
+    "homepage": "https://github.com/telicity-ai/alpscity-plugins/tree/main/plugins/ai.telicity.github-inbox",
+    "minAppVersion": "0.0.10",
+    "preferences": [
+      {
+        "name": "notify",
+        "type": "checkbox",
+        "title": "Notify about new items",
+        "default": true
+      },
+      {
+        "name": "participating",
+        "type": "checkbox",
+        "title": "Show only participating",
+        "default": false
+      }
+    ]
+  },
+  "license": "MIT"
+}
