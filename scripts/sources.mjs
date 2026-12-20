@@ -1,0 +1,59 @@
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { archive, checkPackage, validateRevocations } from "./catalog.mjs";
+
+export const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+export const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+export const tags = new Set(git("tag", "--list").split("\n"));
+export const revoked = read("revocations.json");
+
+export function sources(base) {
+  validateRevocations(revoked);
+  const oldDirs = base
+    ? new Set(git("ls-tree", "--name-only", base, "plugins/").split("\n"))
+    : new Set();
+  return readdirSync("plugins")
+    .sort()
+    .map((id) => {
+      const dir = "plugins/" + id;
+      assert(lstatSync(dir).isDirectory(), "Expected one directory per plugin");
+      const tree = git("ls-tree", "-r", "HEAD", "--", dir);
+      assert(!/^(120000|160000) /m.test(tree), "No symlinks or submodules");
+      for (const file of [
+        "package.json",
+        "package-lock.json",
+        "LICENSE",
+        "README.md",
+        "src/index.ts",
+        "test",
+      ]) {
+        assert(!lstatSync(dir + "/" + file).isSymbolicLink());
+      }
+      const pkg = read(dir + "/package.json");
+      const m = pkg.alpscity;
+      const changed =
+        oldDirs.has(dir) && git("rev-parse", base + ":" + dir) !== git("rev-parse", "HEAD:" + dir);
+      const previous = changed
+        ? JSON.parse(git("show", base + ":" + dir + "/package.json")).alpscity.version
+        : null;
+      checkPackage(id, pkg, previous);
+      const { tag } = archive(m);
+      const prefix = "plugin-" + id + "-v";
+      for (const released of tags) {
+        if (released.startsWith(prefix) && released !== tag) {
+          const version = released.slice(prefix.length);
+          if (/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) checkPackage(id, pkg, version);
+        }
+      }
+      const published = tags.has(tag);
+      if (published) {
+        assert.equal(
+          git("rev-parse", tag + ":" + dir),
+          git("rev-parse", "HEAD:" + dir),
+          id + ": published version is immutable",
+        );
+      }
+      return { id, dir, m, published };
+    });
+}

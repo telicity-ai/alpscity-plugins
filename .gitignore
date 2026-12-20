@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.alpscityplugin
+.artifacts/
+.DS_Store
+
+index.json
+catalog.json
