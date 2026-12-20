@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { archive, lifetime, repository, validateEntry } from "./catalog.mjs";
+import { verifyPublisher } from "./publication.mjs";
 import { revoked, sources, tags } from "./sources.mjs";
 
 const api = (path) =>
@@ -23,6 +24,7 @@ for (const { m, published } of sources()) {
       asset.browser_download_url === url &&
       asset.digest?.startsWith("sha256:"),
   );
+  verifyPublisher(release, asset);
   const entry = {
     manifest: m,
     homepage: m.homepage,
