@@ -1,0 +1,47 @@
+{
+  "name": "catalog-hello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/hello.test.js",
+    "build": "alpscity-plugin build",
+    "check": "alpscity-plugin check"
+  },
+  "dependencies": {
+    "@alpscity/api": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-api-1.0.0.tgz",
+    "@alpscity/react": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-react-1.0.0.tgz",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-plugin-cli-1.0.0.tgz",
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "alpscity": {
+    "id": "builtin.invalid",
+    "title": "Hello",
+    "version": "0.1.0",
+    "protocol": 1,
+    "main": "dist/plugin.js",
+    "defaultCommand": "greet",
+    "commands": [
+      {
+        "name": "greet",
+        "title": "Say Hello",
+        "mode": "view",
+        "keywords": [
+          "hello",
+          "greeting",
+          "안녕",
+          "인사"
+        ]
+      }
+    ],
+    "permissions": {},
+    "author": "Telicity",
+    "description": "Try a local greeting with no permissions.",
+    "homepage": "https://github.com/telicity-ai/alpscity-plugins/tree/main/plugins/builtin.invalid"
+  },
+  "license": "MIT"
+}
