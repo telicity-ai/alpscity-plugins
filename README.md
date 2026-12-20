@@ -33,3 +33,7 @@ The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull r
 The latest release contains `catalog.json`. Its payload and signature are base64 strings. Verify the signature over the payload bytes before decoding the UTF-8 JSON. Each schema 1 snapshot contains a strictly increasing sequence, Unix timestamps in seconds and a lifetime of at most 14 days. Clients must reject a lower sequence, different bytes at an equal sequence, an issue time over five minutes in the future or an expired snapshot. Tuesday publication renews the signature without replacing archives. If a run fails, rerun publication on current main. Keep older versions at their immutable URLs.
 
 To withdraw a plugin, remove its directory. To block a bad version, add an object with `id`, `version` and a plain-language `reason` to [revocations.json](revocations.json). Remove that version from the active list or publish its replacement at the same time. A signature establishes provenance. Users still review permissions at installation.
+
+## Publication recovery
+
+GitHub can disable scheduled runs after 60 days without activity in public repositories. A scheduled run warns after 45 days without a main commit. Check the weekly run and expiry as part of release maintenance. If runs stop, re-enable the workflow in Actions, dispatch it on main, then run `npm run verify`. The current archive releases must come from GitHub Actions and use tags on main. Investigate unexpected tags or publishers before retrying. Never upload a manual replacement.

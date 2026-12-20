@@ -71,7 +71,10 @@ export function validateRevocations(list) {
   for (const { id, version, reason } of list) {
     identity(id);
     versionNumber(version);
-    assert(typeof reason === "string" && reason.trim() && reason.length <= 500);
+    assert(
+      typeof reason === "string" && reason.trim() && reason.length <= 500,
+      "Provide a revocation reason of at most 500 characters",
+    );
     const pair = id + "@" + version;
     assert(!revoked.has(pair), "Duplicate revocation");
     revoked.add(pair);
@@ -113,7 +116,10 @@ export function openCatalog(envelope, key = pin(), now = Math.floor(Date.now() /
   assert(Number.isSafeInteger(doc.sequence) && doc.sequence > 0);
   assert(Number.isSafeInteger(doc.issuedAt) && doc.issuedAt <= now + 300);
   assert(Number.isSafeInteger(doc.expiresAt) && doc.expiresAt > now, "Catalog expired");
-  assert(doc.expiresAt > doc.issuedAt && doc.expiresAt - doc.issuedAt <= lifetime);
+  assert(
+    doc.expiresAt > doc.issuedAt && doc.expiresAt - doc.issuedAt <= lifetime,
+    "Catalog lifetime must be positive and at most 14 days",
+  );
   const revoked = validateRevocations(doc.revoked);
   const ids = new Set();
   assert(Array.isArray(doc.entries));

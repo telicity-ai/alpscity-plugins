@@ -48,8 +48,11 @@ export function sources(base) {
       }
       const published = tags.has(tag);
       if (published) {
+        // The pull request merge ref includes candidate commits. Compare against the base instead.
+        const main = process.env.GITHUB_EVENT_NAME === "pull_request" ? base : "HEAD";
+        git("merge-base", "--is-ancestor", "refs/tags/" + tag, main);
         assert.equal(
-          git("rev-parse", tag + ":" + dir),
+          git("rev-parse", "refs/tags/" + tag + ":" + dir),
           git("rev-parse", "HEAD:" + dir),
           id + ": published version is immutable",
         );
