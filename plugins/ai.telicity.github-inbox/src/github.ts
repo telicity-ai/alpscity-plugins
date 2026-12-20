@@ -158,11 +158,9 @@ async function load(
   participating: boolean,
   all: boolean,
   pages: number,
-  modified?: string,
 ) {
   const rows = new Map<string, Thread>();
   let interval = 0;
-  let lastModified: string | undefined;
   let more = false;
   for (let page = 1; page <= pages; page++) {
     const url =
@@ -170,10 +168,9 @@ async function load(
     const res = await host.connectors.fetch("github", url, {
       method: "GET",
       account,
-      headers: page === 1 && modified ? { ...headers, "If-Modified-Since": modified } : headers,
+      headers,
     });
     interval = Math.max(interval, Number(res.headers["x-poll-interval"]) || 0);
-    if (page === 1 && modified && res.status === 304) return { unchanged: true as const, interval };
     check(res);
     const data = JSON.parse(res.body);
     if (!Array.isArray(data)) throw new Failure("failed");
@@ -182,29 +179,38 @@ async function load(
       if (row) rows.set(row.id, row);
     }
     more = /rel="next"/.test(res.headers.link ?? "");
-    if (page === 1 && !more) lastModified = res.headers["last-modified"];
     if (!more) break;
   }
-  return { unchanged: false as const, items: [...rows.values()], more, interval, lastModified };
+  return { items: [...rows.values()], more, interval };
 }
 
-export type Item = Thread & { account: string; partial: boolean; moreUnread: boolean };
+export type Item = Thread & {
+  account: string;
+  participating: boolean;
+  partial: boolean;
+  moreUnread: boolean;
+};
 export async function list(host: Host, participating: boolean): Promise<Item[]> {
   const id = await account(host);
   // A single mixed page is sufficient for small accounts. Fetch unread separately when
   // history runs longer, so a busy repository cannot bury pending work in older pages.
   const recent = await load(host, id, participating, true, 1);
-  if (recent.unchanged) throw new Failure("failed");
   let items = recent.items;
   let moreUnread = false;
   if (recent.more) {
     const pending = await load(host, id, participating, false, 2);
-    if (pending.unchanged) throw new Failure("failed");
     const unread = new Map(pending.items.filter((t) => t.unread).map((t) => [t.id, t]));
     items = [...unread.values(), ...items.filter((t) => !t.unread && !unread.has(t.id))];
     moreUnread = pending.more;
   }
-  return items.map((item) => ({ ...item, account: id, partial: recent.more, moreUnread }));
+  const current = await reconcile(host, id, items);
+  return current.map((item) => ({
+    ...item,
+    account: id,
+    participating,
+    partial: recent.more,
+    moreUnread,
+  }));
 }
 export type Operation = "copy" | "open" | "all" | "unsubscribe" | "read";
 function unreadLabel(count: number, more: boolean) {
@@ -255,63 +261,87 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
       : {}),
   });
   check(result);
+  const snapshot = await baselineFor(host, item.account);
+  const all = op === "all";
+  const affected = all ? [...(snapshot?.items ?? []), ...rows.filter((r) => r.unread)] : [item];
+  await remember(host, item, affected, remove);
   const next = remove
     ? rows.filter((r) => r.id !== item.id)
     : rows.map((r) => (op === "all" || r.id === item.id ? { ...r, unread: false } : r));
-  if (op === "all" || !item.moreUnread) await status(host, next.filter((r) => r.unread).length);
+  // Keep the server's poll deadline, but never restore a count from before this write.
+  const items = all ? [] : snapshot?.items.filter((r) => r.id !== item.id);
+  if (snapshot)
+    await host.storage.set("unread", { ...snapshot, items, more: !all && snapshot.more });
+  if (all || !item.moreUnread) await status(host, next.filter((r) => r.unread).length);
+  else if (snapshot?.participating === item.participating && items)
+    await status(host, items.length, snapshot.more);
   return next;
 }
 
+type Stamp = Pick<Thread, "id" | "time">;
 interface Snapshot {
   account: string;
   participating: boolean;
-  ids: string[];
+  items: Stamp[];
   next: number;
   more: boolean;
-  lastModified?: string;
 }
+async function baselineFor(host: Host, account: string) {
+  const value = (await host.storage.get("unread")) as Snapshot | null;
+  return value?.account === account && Array.isArray(value.items) ? value : null;
+}
+
+// A check can finish after a write, and GitHub can accept a bulk read asynchronously.
+// Keep this record separate from the worker snapshot so an older fetch cannot undo a write.
+type Change = Stamp & { removed: boolean; until: number };
+async function changesFor(host: Host, account: string) {
+  const value = (await host.storage.get("changes")) as { account: string; items: Change[] } | null;
+  return value?.account === account
+    ? value.items.filter((c) => c.removed || c.until > Date.now())
+    : [];
+}
+async function remember(host: Host, item: Item, affected: Stamp[], removed: boolean) {
+  const previous = await changesFor(host, item.account);
+  const changes = new Map(previous.map((c) => [c.id, c]));
+  const until = Date.now() + 120_000;
+  for (const { id, time } of affected) {
+    if ((changes.get(id)?.time ?? -Infinity) > time) continue;
+    changes.delete(id);
+    changes.set(id, { id, time, removed, until });
+  }
+  await host.storage.set("changes", {
+    account: item.account,
+    items: [...changes.values()].slice(-500),
+  });
+}
+async function reconcile(host: Host, account: string, items: Thread[]) {
+  const changes = new Map((await changesFor(host, account)).map((c) => [c.id, c]));
+  return items.flatMap((row) => {
+    const change = changes.get(row.id);
+    if (!change || row.time > change.time) return [row];
+    return change.removed ? [] : [{ ...row, unread: false }];
+  });
+}
+
 export async function refresh({ host, preferences, launchType }: CommandContext) {
   const background = launchType === "background";
   const participating = preferences.participating === true;
   try {
     const id = await account(host);
-    const old = (await host.storage.get("unread")) as Snapshot | null;
-    const baseline =
-      old?.account === id && old.participating === participating && Array.isArray(old.ids)
-        ? old
-        : null;
-    if (background && baseline && baseline.next > Date.now()) {
-      await status(host, baseline.ids.length, baseline.more);
-      return;
-    }
-    const page = await load(
-      host,
-      id,
-      participating,
-      false,
-      10,
-      background ? baseline?.lastModified : undefined,
-    );
+    const old = await baselineFor(host, id);
+    const baseline = old?.participating === participating ? old : null;
+    if (background && baseline && baseline.next > Date.now()) return;
+    // Last-Modified can stay unchanged when someone reads a thread in another client.
+    const page = await load(host, id, participating, false, 10);
+    const items = (await reconcile(host, id, page.items))
+      .filter((i) => i.unread)
+      .map(({ id, time }) => ({ id, time }));
+    const previous = new Set((baseline?.items ?? items).map((i) => i.id));
+    const added = items.filter((i) => !previous.has(i.id)).length;
     const next = Date.now() + page.interval * 1000;
-    if (page.unchanged) {
-      if (!baseline) throw new Failure("failed");
-      await host.storage.set("unread", { ...baseline, next });
-      await status(host, baseline.ids.length, baseline.more);
-      return;
-    }
-    const ids = page.items.filter((i) => i.unread).map((i) => i.id);
-    const previous = new Set(baseline?.ids ?? ids);
-    const added = ids.filter((id) => !previous.has(id)).length;
-    await host.storage.set("unread", {
-      account: id,
-      participating,
-      ids,
-      next,
-      more: page.more,
-      lastModified: page.lastModified,
-    });
-    await status(host, ids.length, page.more);
-    if (!background) await host.hud(unreadLabel(ids.length, page.more));
+    await host.storage.set("unread", { account: id, participating, items, next, more: page.more });
+    await status(host, items.length, page.more);
+    if (!background) await host.hud(unreadLabel(items.length, page.more));
     else if (added && preferences.notify !== false)
       await host.toast(
         text(

@@ -187,7 +187,7 @@ test("skip a malformed row without dropping nearby notifications", async () => {
   );
 });
 
-test("reconnecting starts a new baseline and conditional checks restore counts", async () => {
+test("reads elsewhere lower the count even with the same Last-Modified, and reconnecting starts quietly", async () => {
   const { host, status, notices } = fixture();
   const accounts = host.connectors.accounts;
   const check = () => refresh({ host, launchType: "background", preferences: {} });
@@ -195,11 +195,12 @@ test("reconnecting starts a new baseline and conditional checks restore counts",
   host.connectors.fetch = async () => response(threads, 200, { "last-modified": date });
   await check();
   host.connectors.fetch = async (_, url, { headers }) => {
-    assert.equal(headers["If-Modified-Since"], date);
-    return response(null, 304);
+    return headers["If-Modified-Since"]
+      ? response(null, 304)
+      : response(threads.slice(1), 200, { "last-modified": date });
   };
   await check();
-  assert.equal(status.at(-1), "3 unread");
+  assert.equal(status.at(-1), "2 unread");
   host.connectors.accounts = async () => [];
   await check();
   host.connectors.accounts = accounts;
@@ -207,4 +208,104 @@ test("reconnecting starts a new baseline and conditional checks restore counts",
   await check();
   assert.deepEqual(notices, []);
   assert.equal(status.at(-1), "1 unread");
+});
+
+for (const op of ["open", "read", "all", "unsubscribe"]) {
+  test(op + " survives deferred checks and stale replies without a second notice", async () => {
+    const { host, status, notices } = fixture();
+    const check = () => refresh({ host, launchType: "background", preferences: {} });
+    let gets = 0,
+      writes = 0;
+    let items = threads;
+    host.confirm = async () => true;
+    host.connectors.fetch = async (_, url, { method, headers }) => {
+      if (method !== "GET") {
+        writes++;
+        return response(null, op === "all" ? 202 : 204);
+      }
+      gets++;
+      if (headers["If-Modified-Since"]) return response(null, 304);
+      return response(items, 200, {
+        "last-modified": "Sat, 03 Oct 2026 10:01:00 GMT",
+        "x-poll-interval": "600",
+      });
+    };
+    await check();
+    const rows = await list(host, false);
+    await action(host, rows, rows[0], op);
+    const expected = op === "all" ? undefined : "2 unread";
+    assert.equal(status.at(-1), expected);
+    await check();
+    assert.equal(gets, 2);
+    assert.equal(status.at(-1), expected);
+    const later = await list(host, false);
+    if (op === "unsubscribe") assert.ok(!later.some((r) => r.id === rows[0].id));
+    else assert.equal(later[0].unread, false);
+    const original = Date.now;
+    try {
+      Date.now = () => original() + 601_000;
+      if (op !== "unsubscribe")
+        items = threads.map((t) =>
+          op === "all" || t.id === rows[0].id ? { ...t, unread: false } : t,
+        );
+      await check();
+      assert.equal(status.at(-1), expected);
+      assert.equal(writes, 1);
+      assert.deepEqual(notices, []);
+      Date.now = () => original() + 1202_000;
+      items = [{ ...threads[0], updated_at: "2026-10-03T10:05:00Z" }, ...items.slice(1)];
+      await check();
+      assert.equal(status.at(-1), op === "all" ? "1 unread" : "3 unread");
+      assert.deepEqual(notices, ["1 new notification"]);
+    } finally {
+      Date.now = original;
+    }
+  });
+}
+
+test("a check started before a successful write cannot restore its stale result", async () => {
+  const { host, notices, status } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  const started = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  const fetch = host.connectors.fetch;
+  host.connectors.fetch = async (...args) => {
+    if (args[2].method === "GET") {
+      started.resolve();
+      await resume.promise;
+    }
+    return fetch(...args);
+  };
+  const pending = check();
+  await started.promise;
+  host.confirm = async () => true;
+  await action(host, rows, rows[0], "all");
+  resume.resolve();
+  await pending;
+  assert.equal(status.at(-1), undefined);
+  assert.deepEqual(notices, []);
+});
+
+test("a cancelled or rejected write never changes the snapshot and dismissals stay with the account", async () => {
+  const { host, values, status } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  const before = structuredClone(values);
+  await action(host, rows, rows[0], "all");
+  const fetch = host.connectors.fetch;
+  host.connectors.fetch = async () => response(null, 403);
+  await assert.rejects(action(host, rows, rows[0], "read"));
+  assert.deepEqual(values, before);
+  host.connectors.fetch = fetch;
+  await action(host, rows, rows[0], "unsubscribe");
+  assert.equal((await list(host, true)).length, 3);
+  host.connectors.accounts = async () => [
+    { id: "github:2", isDefault: true, status: "ok", missingScopes: [] },
+  ];
+  assert.equal((await list(host, true)).length, 4);
+  await check();
+  assert.equal(status.at(-1), "3 unread");
 });
