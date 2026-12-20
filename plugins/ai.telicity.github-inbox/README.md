@@ -6,7 +6,7 @@ Open GitHub Notifications and choose Connect GitHub. Choose an account and appro
 
 Unread threads appear first, grouped by repository. Return opens an item and marks it read. Use the actions menu to copy the link, mark a thread read, unsubscribe or mark everything read. Mark All as Read affects the entire account, including filtered threads. GitHub can finish large changes asynchronously. Refresh to check the result. GitHub may send notifications again after a mention or other activity. Some subjects have no item link and open the relevant repository page.
 
-Check GitHub Notifications runs every five minutes. The first successful check sets a baseline. Later checks update the count and send one notification for newly unread threads. The plugin stores thread ids, the account id, filter choice and the earliest next check locally. It reads up to ten pages of 50 items per check. A larger response reports a limit in the view. In Settings → Plugins, turn off **Notify about new items** to keep only the count or turn on **Show only participating** to filter the inbox and count.
+Check GitHub Notifications runs every five minutes. The first successful check sets a baseline. Later checks update the count and send one notification for newly unread threads. The plugin stores thread ids, the account id, filter choice and the earliest next check locally. It reads up to ten pages of 50 items per check. Above that limit the count shows 500+ unread. A large inbox shows up to 100 unread threads alongside recent history, with a notice that the view is partial. In Settings → Plugins, turn off **Notify about new items** to keep only the count or turn on **Show only participating** to filter the inbox and count.
 
 ## Access and verification
 

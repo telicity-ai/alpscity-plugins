@@ -24,7 +24,7 @@ Use a unique reverse-domain id, request only the grants your plugin needs and ke
 
 ## Catalog
 
-Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.catalog-hello) has no network access. See [Contributing](CONTRIBUTING.md) to add or update a plugin.
+Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.catalog-hello) has no network access. [GitHub](plugins/ai.telicity.github-inbox) searches public repositories and checks notifications through a connected account. See [Contributing](CONTRIBUTING.md) to add or update a plugin.
 
 Run `npm run verify -- ai.telicity.catalog-hello --save` at the repository root with Node 24 or later. It verifies the latest catalog signature against [the public key](catalog-key.txt), checks the validity window and downloads one archive to compare its length and SHA-256. Omit `--save` to verify in memory. No npm install or login is needed for verification.
 
