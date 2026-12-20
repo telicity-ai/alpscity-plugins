@@ -1,0 +1,6 @@
+[
+  {"id":"11","unread":true,"reason":"review_requested","updated_at":"2026-10-03T10:00:00Z","subject":{"type":"PullRequest","title":"Revise the setup guide","url":"https://api.github.com/repos/octo/docs/pulls/18"},"repository":{"full_name":"octo/docs"}},
+  {"id":"12","unread":false,"reason":"comment","updated_at":"2026-10-03T10:01:00Z","subject":{"type":"Release","title":"October release","url":"https://api.github.com/repos/octo/cli/releases/9"},"repository":{"full_name":"octo/cli"}},
+  {"id":"13","unread":true,"reason":"mention","updated_at":"2026-10-03T09:00:00Z","subject":{"type":"Issue","title":"Keyboard navigation","url":"https://api.github.com/repos/octo/editor/issues/32"},"repository":{"full_name":"octo/editor"}},
+  {"id":"14","unread":true,"reason":"subscribed","updated_at":"2026-10-03T08:00:00Z","subject":{"type":"Issue","title":"Add a tutorial","url":"https://api.github.com/repos/octo/docs/issues/47"},"repository":{"full_name":"octo/docs"}}
+]
