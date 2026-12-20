@@ -203,7 +203,7 @@ export async function list(host: Host, participating: boolean): Promise<Item[]> 
     items = [...unread.values(), ...items.filter((t) => !t.unread && !unread.has(t.id))];
     moreUnread = pending.more;
   }
-  const current = await reconcile(host, id, items);
+  const current = reconcile(items, (await changesFor(host, id)).items);
   return current.map((item) => ({
     ...item,
     account: id,
@@ -245,6 +245,7 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
     }))
   )
     return rows;
+  if ((await account(host)) !== item.account) return list(host, item.participating);
   const remove = op === "unsubscribe";
   const url =
     op === "all" ? inbox : inbox + "/threads/" + item.id + (remove ? "/subscription" : "");
@@ -264,7 +265,7 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
   const snapshot = await baselineFor(host, item.account);
   const all = op === "all";
   const affected = all ? [...(snapshot?.items ?? []), ...rows.filter((r) => r.unread)] : [item];
-  await remember(host, item, affected, remove);
+  await remember(host, item, affected, remove, result.status === 202);
   const next = remove
     ? rows.filter((r) => r.id !== item.id)
     : rows.map((r) => (op === "all" || r.id === item.id ? { ...r, unread: false } : r));
@@ -294,16 +295,22 @@ async function baselineFor(host: Host, account: string) {
 // A check can finish after a write, and GitHub can accept a bulk read asynchronously.
 // Keep this record separate from the worker snapshot so an older fetch cannot undo a write.
 type Change = Stamp & { removed: boolean; until: number };
-async function changesFor(host: Host, account: string) {
-  const value = (await host.storage.get("changes")) as { account: string; items: Change[] } | null;
-  return value?.account === account
-    ? value.items.filter((c) => c.removed || c.until > Date.now())
-    : [];
+type Changes = { account: string; revision: number; items: Change[] };
+async function changesFor(host: Host, account: string): Promise<Changes> {
+  const value = (await host.storage.get("changes")) as Changes | null;
+  if (value?.account !== account) return { account, revision: 0, items: [] };
+  return { ...value, items: value.items.filter((c) => c.removed || c.until > Date.now()) };
 }
-async function remember(host: Host, item: Item, affected: Stamp[], removed: boolean) {
+async function remember(
+  host: Host,
+  item: Item,
+  affected: Stamp[],
+  removed: boolean,
+  pending: boolean,
+) {
   const previous = await changesFor(host, item.account);
-  const changes = new Map(previous.map((c) => [c.id, c]));
-  const until = Date.now() + 120_000;
+  const changes = new Map(previous.items.map((c) => [c.id, c]));
+  const until = Date.now() + (pending ? 600_000 : 120_000);
   for (const { id, time } of affected) {
     if ((changes.get(id)?.time ?? -Infinity) > time) continue;
     changes.delete(id);
@@ -311,11 +318,12 @@ async function remember(host: Host, item: Item, affected: Stamp[], removed: bool
   }
   await host.storage.set("changes", {
     account: item.account,
+    revision: previous.revision + 1,
     items: [...changes.values()].slice(-500),
   });
 }
-async function reconcile(host: Host, account: string, items: Thread[]) {
-  const changes = new Map((await changesFor(host, account)).map((c) => [c.id, c]));
+function reconcile(items: Thread[], actions: Change[]) {
+  const changes = new Map(actions.map((c) => [c.id, c]));
   return items.flatMap((row) => {
     const change = changes.get(row.id);
     if (!change || row.time > change.time) return [row];
@@ -333,14 +341,29 @@ export async function refresh({ host, preferences, launchType }: CommandContext)
     if (background && baseline && baseline.next > Date.now()) return;
     // Last-Modified can stay unchanged when someone reads a thread in another client.
     const page = await load(host, id, participating, false, 10);
-    const items = (await reconcile(host, id, page.items))
-      .filter((i) => i.unread)
-      .map(({ id, time }) => ({ id, time }));
+    const next = Date.now() + page.interval * 1000;
+    let changes = await changesFor(host, id);
+    let items: Stamp[];
+    // The view can finish an action while this worker saves its snapshot.
+    // If that happened, apply the new revision to the same page without another GET.
+    for (;;) {
+      items = reconcile(page.items, changes.items)
+        .filter((i) => i.unread)
+        .map(({ id, time }) => ({ id, time }));
+      await host.storage.set("unread", {
+        account: id,
+        participating,
+        items,
+        next,
+        more: page.more,
+      });
+      await status(host, items.length, page.more);
+      const latest = await changesFor(host, id);
+      if (latest.revision === changes.revision) break;
+      changes = latest;
+    }
     const previous = new Set((baseline?.items ?? items).map((i) => i.id));
     const added = items.filter((i) => !previous.has(i.id)).length;
-    const next = Date.now() + page.interval * 1000;
-    await host.storage.set("unread", { account: id, participating, items, next, more: page.more });
-    await status(host, items.length, page.more);
     if (!background) await host.hud(unreadLabel(items.length, page.more));
     else if (added && preferences.notify !== false)
       await host.toast(

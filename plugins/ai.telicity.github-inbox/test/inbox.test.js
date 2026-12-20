@@ -309,3 +309,64 @@ test("a cancelled or rejected write never changes the snapshot and dismissals st
   await check();
   assert.equal(status.at(-1), "3 unread");
 });
+
+test("a background save racing a read cannot have the last word", async () => {
+  const { host, values, status, notices } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  const saving = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  const save = host.storage.set;
+  host.storage.set = async (key, value) => {
+    if (key === "unread") {
+      host.storage.set = save;
+      saving.resolve();
+      await resume.promise;
+    }
+    return save(key, value);
+  };
+  const pending = check();
+  await saving.promise;
+  await action(host, rows, rows[0], "read");
+  resume.resolve();
+  await pending;
+  assert.equal(status.at(-1), "2 unread");
+  assert.equal(values.get("unread").items.length, 2);
+  assert.deepEqual(notices, []);
+});
+
+test("switching the active account before confirming a write reloads the new account instead", async () => {
+  const { host, calls, status } = fixture();
+  const rows = await list(host, false);
+  host.confirm = async () => {
+    host.connectors.accounts = async () => [
+      { id: "github:2", isDefault: true, status: "ok", missingScopes: [] },
+    ];
+    return true;
+  };
+  const updated = await action(host, rows, rows[0], "all");
+  assert.equal(updated[0].account, "github:2");
+  assert.ok(calls.every(([, req]) => req.method === "GET"));
+  assert.deepEqual(status, []);
+});
+
+test("a pending bulk read remains quiet on the next five-minute check", async () => {
+  const { host, status, notices } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  host.confirm = async () => true;
+  host.connectors.fetch = async (_, url, init) =>
+    init.method === "GET" ? response(threads) : response(null, 202);
+  await action(host, rows, rows[0], "all");
+  const original = Date.now;
+  try {
+    Date.now = () => original() + 301_000;
+    await check();
+    assert.equal(status.at(-1), undefined);
+    assert.deepEqual(notices, []);
+  } finally {
+    Date.now = original;
+  }
+});
