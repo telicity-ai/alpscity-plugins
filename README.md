@@ -21,3 +21,15 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
 Use a unique reverse-domain id, request only the grants your plugin needs and keep the entry bundle in its own output directory. Review [the MIT license](LICENSE) before contributing.
+
+## Catalog
+
+Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.catalog-hello) has no network access. See [Contributing](CONTRIBUTING.md) to add or update a plugin.
+
+Run `npm run verify -- ai.telicity.catalog-hello --save` at the repository root with Node 24 or later. It verifies the latest catalog signature against [the public key](catalog-key.txt), checks the validity window and downloads one archive to compare its length and SHA-256. Omit `--save` to verify in memory. No npm install or login is needed for verification.
+
+The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull requests run checks without publication credentials. On main, separate jobs build the JS entry, assemble a package from that output and the reviewed files, and sign an index of immutable releases. The signing job runs no plugin code. It requires the main-only `catalog-signing` environment. The dedicated Ed25519 key is separate from plugin and application credentials. Review changes to the workflows, scripts, toolchain and public key as release changes.
+
+The latest release contains `catalog.json`. Its payload and signature are base64 strings. Verify the signature over the payload bytes before decoding the UTF-8 JSON. Each schema 1 snapshot contains a strictly increasing sequence, Unix timestamps in seconds and a lifetime of at most 14 days. Clients must reject a lower sequence, different bytes at an equal sequence, an issue time over five minutes in the future or an expired snapshot. Tuesday publication renews the signature without replacing archives. If a run fails, rerun publication on current main. Keep older versions at their immutable URLs.
+
+To withdraw a plugin, remove its directory. To block a bad version, add an object with `id`, `version` and a plain-language `reason` to [revocations.json](revocations.json). Remove that version from the active list or publish its replacement at the same time. A signature establishes provenance. Users still review permissions at installation.
