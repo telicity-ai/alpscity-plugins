@@ -1,6 +1,6 @@
 {
   "name": "catalog-hello",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,7 @@
   "alpscity": {
     "id": "ai.telicity.catalog-hello",
     "title": "Hello",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "protocol": 1,
     "main": "dist/plugin.js",
     "defaultCommand": "greet",
@@ -40,7 +40,7 @@
     ],
     "permissions": {},
     "author": "Telicity",
-    "description": "Try a local greeting with no permissions.",
+    "description": "Show a local greeting without requesting any permissions.",
     "homepage": "https://github.com/telicity-ai/alpscity-plugins/tree/main/plugins/ai.telicity.catalog-hello"
   },
   "license": "MIT"
