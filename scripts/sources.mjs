@@ -8,6 +8,22 @@ export const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 export const tags = new Set(git("tag", "--list").split("\n"));
 export const revoked = read("revocations.json");
 
+export function checkSourceFiles(dir) {
+  for (const file of ["package.json", "package-lock.json", "LICENSE", "README.md"]) {
+    assert(lstatSync(dir + "/" + file).isFile(), dir + ": expected a regular " + file);
+  }
+  for (const folder of ["src", "test"]) {
+    assert(lstatSync(dir + "/" + folder).isDirectory(), dir + ": expected a " + folder + " directory");
+  }
+  const entries = ["index.ts", "index.tsx"]
+    .map((name) => lstatSync(dir + "/src/" + name, { throwIfNoEntry: false }))
+    .filter(Boolean);
+  assert(
+    entries.length === 1 && entries[0].isFile(),
+    dir + ": expected one regular entry at src/index.ts or src/index.tsx",
+  );
+}
+
 export function sources(base) {
   validateRevocations(revoked);
   const oldDirs = base
@@ -20,16 +36,7 @@ export function sources(base) {
       assert(lstatSync(dir).isDirectory(), "Expected one directory per plugin");
       const tree = git("ls-tree", "-r", "HEAD", "--", dir);
       assert(!/^(120000|160000) /m.test(tree), "No symlinks or submodules");
-      for (const file of [
-        "package.json",
-        "package-lock.json",
-        "LICENSE",
-        "README.md",
-        "src/index.ts",
-        "test",
-      ]) {
-        assert(!lstatSync(dir + "/" + file).isSymbolicLink());
-      }
+      checkSourceFiles(dir);
       const pkg = read(dir + "/package.json");
       const m = pkg.alpscity;
       const changed =
