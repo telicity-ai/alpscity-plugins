@@ -1,1 +1,12 @@
-{"total_count":1,"items":[{"full_name":"octo/docs","html_url":"https://github.com/octo/docs","description":"Developer guide","language":"Markdown","stargazers_count":91}]}
+{
+	"total_count": 1,
+	"items": [
+		{
+			"full_name": "octo/docs",
+			"html_url": "https://github.com/octo/docs",
+			"description": "Developer guide",
+			"language": "Markdown",
+			"stargazers_count": 91
+		}
+	]
+}
