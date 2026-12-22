@@ -248,6 +248,9 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
     }))
   )
     return rows;
+  // A poll may announce a new thread after GitHub applies the write but before it responds.
+  const all = op === "all";
+  const snapshot = all ? await baselineFor(host, item.account) : null;
   if ((await account(host)) !== item.account) return list(host, item.participating);
   const remove = op === "unsubscribe";
   const url =
@@ -265,8 +268,6 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
       : {}),
   });
   check(result);
-  const all = op === "all";
-  const snapshot = all ? await baselineFor(host, item.account) : null;
   const affected = all ? [...(snapshot?.items ?? []), ...rows.filter((r) => r.unread)] : [item];
   const actions = await remember(host, item, affected, remove, result.status === 202);
   const next = remove

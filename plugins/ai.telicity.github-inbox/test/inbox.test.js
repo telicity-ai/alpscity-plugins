@@ -495,3 +495,32 @@ for (const op of ["read", "all"]) {
     assert.deepEqual(notices, ["1 new notification"]);
   });
 }
+
+test("Mark All preserves a thread announced while waiting for the write response", async () => {
+  const { host, status, notices, values } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  host.confirm = async () => true;
+  const accepted = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  host.connectors.fetch = async (_, url, { method }) => {
+    if (method === "PUT") {
+      accepted.resolve();
+      await reply.promise;
+      return response(null, 204);
+    }
+    return response([{ ...threads[0], id: "21" }]);
+  };
+  const pending = action(host, rows, rows[0], "all");
+  await accepted.promise;
+  await check();
+  assert.equal(status.at(-1), "1 unread");
+  reply.resolve();
+  await pending;
+  assert.equal(status.at(-1), "1 unread");
+  assert.ok(!values.get("changes").items.some((change) => change.id === "21"));
+  await check();
+  assert.equal(status.at(-1), "1 unread");
+  assert.deepEqual(notices, ["1 new notification"]);
+});
