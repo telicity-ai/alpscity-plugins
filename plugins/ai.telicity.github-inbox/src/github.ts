@@ -248,6 +248,9 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
     }))
   )
     return rows;
+  // A poll may announce a new thread after GitHub applies the write but before it responds.
+  const all = op === "all";
+  const snapshot = all ? await baselineFor(host, item.account) : null;
   if ((await account(host)) !== item.account) return list(host, item.participating);
   const remove = op === "unsubscribe";
   const url =
@@ -265,23 +268,41 @@ export async function action(host: Host, rows: Item[], item: Item, op: Operation
       : {}),
   });
   check(result);
-  const all = op === "all";
-  const snapshot = all ? await baselineFor(host, item.account) : null;
   const affected = all ? [...(snapshot?.items ?? []), ...rows.filter((r) => r.unread)] : [item];
   const actions = await remember(host, item, affected, remove, result.status === 202);
   const next = remove
     ? rows.filter((r) => r.id !== item.id)
     : rows.map((r) => (op === "all" || r.id === item.id ? { ...r, unread: false } : r));
-  // Only refresh writes the poll snapshot. Never erase an arrival that it already announced.
-  const latest = await baselineFor(host, item.account);
-  if (all) await status(host, 0);
-  else if (
-    latest?.participating === item.participating &&
-    (item.moreUnread || latest.checkedAt >= item.listedAt)
-  ) {
-    await status(host, remaining(latest.items, actions).length, latest.more);
-  } else if (!item.moreUnread) await status(host, next.filter((r) => r.unread).length);
+  await updateActionStatus(host, item, next, actions, all);
   return next;
+}
+
+async function updateActionStatus(
+  host: Host,
+  item: Item,
+  rows: Item[],
+  actions: Change[],
+  all: boolean,
+) {
+  const visible = rows.filter((row) => row.unread).length;
+  let sent: { count: number; more: boolean } | undefined;
+  // Only refresh writes the snapshot. A poll can publish an arrival while setStatus
+  // is in flight, so check again after each write without repeating the GitHub request.
+  for (;;) {
+    const latest = await baselineFor(host, item.account);
+    let count = visible;
+    let more = false;
+    if (
+      latest?.participating === item.participating &&
+      (item.moreUnread || latest.checkedAt >= item.listedAt)
+    ) {
+      count = remaining(latest.items, actions.filter(active)).length;
+      more = latest.more;
+    } else if (item.moreUnread && !all) return;
+    if (sent?.count === count && sent.more === more) return;
+    await status(host, count, more);
+    sent = { count, more };
+  }
 }
 
 type Stamp = Pick<Thread, "id" | "time">;
@@ -322,11 +343,11 @@ async function remember(
     changes.delete(id);
     changes.set(id, { id, time, removed, until });
   }
-  const items = [...changes.values()].slice(-500);
+  const items = [...changes.values()];
   await host.storage.set("changes", {
     account: item.account,
     revision: previous.revision + 1,
-    items,
+    items: items.slice(-500),
   });
   return items;
 }
@@ -335,12 +356,15 @@ function remaining(items: Stamp[], actions: Change[]) {
   const read = new Map(actions.map((c) => [c.id, c.time]));
   return items.filter((t) => (read.get(t.id) ?? -Infinity) < t.time);
 }
+// Expired read stamps still suppress repeat notices, but no longer reduce the count.
+function active(change: Change) {
+  return change.removed || change.until > Date.now();
+}
 function reconcile(items: Thread[], actions: Change[]) {
   const changes = new Map(actions.map((c) => [c.id, c]));
   return items.flatMap((row) => {
     const change = changes.get(row.id);
-    if (!change || row.time > change.time || (!change.removed && change.until <= Date.now()))
-      return [row];
+    if (!change || row.time > change.time || !active(change)) return [row];
     return change.removed ? [] : [{ ...row, unread: false }];
   });
 }
