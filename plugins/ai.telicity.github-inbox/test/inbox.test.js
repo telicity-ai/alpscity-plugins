@@ -413,3 +413,85 @@ test("new activity in a thread read between two polls is announced once", async 
   assert.deepEqual(notices, ["1 new notification"]);
   assert.equal(status.at(-1), "3 unread");
 });
+
+test("a stale unread flag after the read window never announces the same thread again", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { host, notices } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  await check();
+  const rows = await list(host, false);
+  await action(host, rows, rows[0], "read");
+  await check();
+  now += 300_000;
+  await check();
+  await check();
+  assert.deepEqual(notices, []);
+});
+
+test("the count includes a still-unread thread again when its two-minute window ends", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { host, status } = fixture();
+  const check = () => refresh({ host, launchType: "background", preferences: {} });
+  const rows = await list(host, false);
+  await action(host, rows, rows[0], "read");
+  now += 119_999;
+  await check();
+  assert.equal(status.at(-1), "2 unread");
+  now++;
+  await check();
+  assert.equal(status.at(-1), "3 unread");
+  const current = await list(host, false);
+  await action(host, current, current[2], "read");
+  assert.equal(status.at(-1), "2 unread");
+});
+
+test("an action on a fresher complete list counts arrivals missing from the last check", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { host, status } = fixture();
+  await refresh({ host, launchType: "background", preferences: {} });
+  now++;
+  host.connectors.fetch = async (_, url, { method }) =>
+    method === "GET"
+      ? response([...threads, { ...threads[0], id: "21" }])
+      : response(null, 204);
+  const rows = await list(host, false);
+  await action(host, rows, rows[0], "read");
+  assert.equal(status.at(-1), "3 unread");
+});
+
+for (const op of ["read", "all"]) {
+  test(op + " preserves arrivals announced while its row update is in flight", async () => {
+    const { host, status, notices } = fixture();
+    const check = () => refresh({ host, launchType: "background", preferences: {} });
+    await check();
+    const rows = await list(host, false);
+    const writing = Promise.withResolvers(),
+      resume = Promise.withResolvers();
+    const view = {
+      ...host,
+      confirm: async () => true,
+      command: {
+        setStatus: async (...args) => {
+          writing.resolve();
+          await resume.promise;
+          return host.command.setStatus(...args);
+        },
+      },
+    };
+    const pending = action(view, rows, rows[0], op);
+    await writing.promise;
+    host.connectors.fetch = async () => response([...threads, { ...threads[0], id: "21" }]);
+    await check();
+    const expected = op === "all" ? "1 unread" : "3 unread";
+    assert.equal(status.at(-1), expected);
+    assert.deepEqual(notices, ["1 new notification"]);
+    resume.resolve();
+    await pending;
+    assert.equal(status.at(-1), expected);
+    await check();
+    assert.deepEqual(notices, ["1 new notification"]);
+  });
+}
