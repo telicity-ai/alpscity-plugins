@@ -7,8 +7,8 @@ This repository hosts MIT-licensed plugin packages and public SDK releases for A
 Use Node.js 24 or later and npm. SDK 1.x targets plugin protocol 1. Download versioned packages and checksums from [SDK releases](https://github.com/telicity-ai/alpscity-plugins/releases).
 
 ```sh
-release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0
-npm install --prefix tools "$release/alpscity-plugin-cli-1.0.0.tgz"
+release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0
+npm install --prefix tools "$release/alpscity-plugin-cli-1.1.0.tgz"
 tools/node_modules/.bin/alpscity-plugin init hello
 cd hello
 npm install
@@ -20,6 +20,18 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
+SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a stable desktop newer than 0.0.10. Preview 0.0.10.5 has only the paged lists, and earlier previews have none of these. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
+
+When you move a plugin from SDK 1.0.0 to 1.1.0:
+
+- **Network.** Newer desktops let `host.fetch` reach any public HTTPS host. Stable 0.0.10 and the previews up to 0.0.10.4 still allow only the hosts in `permissions.network`, and the test host of SDK 1.1.0 no longer checks that list. While your plugin supports one of them, list every host it contacts and try it there.
+- **Navigation.** `pop()` from `useNavigation()`, called in a pushed view, removes that view only. In 1.0.0 it removed whichever view was on top. This holds on every desktop, because the SDK is bundled with the plugin.
+- **Errors.** An error that a React error boundary handles no longer stops the plugin. In 1.0.0 the error reporter itself failed on the desktop. An error without a boundary still stops the plugin, and the desktop offers Retry.
+- **Components.** `List` uses React hooks. Write `<List>` or `createElement(List, props)`. Calling `List(props)` as a function outside a render worked in 1.0.0 and now fails.
+- **Split lists.** A list that already sets `split` showed as a plain list. Desktops with the detail panel open it in the wide window.
+- **Packaging.** The CLI treats an `assets/` folder beside `package.json` as images to ship, checks every file in it and requires `minAppVersion`. SDK 1.0.0 ignored such a folder. Keep development files elsewhere. The CLI also refuses a `minAppVersion` that is not a version such as 1.2.3, an entry bundle inside `assets/`, hard-linked package files and the id of a plugin that comes with the desktop, such as `ai.telicity.apple-reminders`.
+- **Types.** `CommandContext` and `ToolContext` have a new required field, `locale`. The SDK fills it on every desktop, and so do `renderCommand`, `runNoViewCommand` and `callTool`. A TypeScript test that builds a context by hand has to add it, and one that implements `FakeView` itself has to add `loadMore`. The `icon` of `ListItem` can be an image object as well as a string, and `NodeKind` has new members. Code that reads either has to handle them.
+
 Use a unique reverse-domain id, request only the grants your plugin needs and keep the entry bundle in its own output directory. Review [the MIT license](LICENSE) before contributing.
 
 ## Catalog
@@ -28,7 +40,7 @@ Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.ca
 
 Run `npm run verify -- ai.telicity.catalog-hello --save` at the repository root with Node 24 or later. It verifies the latest catalog signature against [the public key](catalog-key.txt), checks the validity window and downloads one archive to compare its length and SHA-256. Omit `--save` to verify in memory. No npm install or login is needed for verification.
 
-The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull requests run checks without publication credentials. On main, separate jobs build the JS entry, assemble a package from that output and the reviewed files, and sign an index of immutable releases. The signing job runs no plugin code. It requires the main-only `catalog-signing` environment. The dedicated Ed25519 key is separate from plugin and application credentials. Review changes to the workflows, scripts, toolchain and public key as release changes.
+The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull requests run checks without publication credentials. On main, separate jobs build the JS entry, assemble a package from that output and the reviewed files, including any images in `assets/`, and sign an index of immutable releases. The signing job runs no plugin code. It requires the main-only `catalog-signing` environment. The dedicated Ed25519 key is separate from plugin and application credentials. Review changes to the workflows, scripts, toolchain and public key as release changes.
 
 The latest release contains `catalog.json`. Its payload and signature are base64 strings. Verify the signature over the payload bytes before decoding the UTF-8 JSON. Each schema 1 snapshot contains a strictly increasing sequence, Unix timestamps in seconds and a lifetime of at most 14 days. Clients must reject a lower sequence, different bytes at an equal sequence, an issue time over five minutes in the future or an expired snapshot. Tuesday publication renews the signature without replacing archives. If a run fails, rerun publication on current main. Keep older versions at their immutable URLs.
 
