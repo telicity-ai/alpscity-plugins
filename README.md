@@ -7,8 +7,8 @@ This repository hosts MIT-licensed plugin packages and public SDK releases for A
 Use Node.js 24 or later and npm. SDK 1.x targets plugin protocol 1. Download versioned packages and checksums from [SDK releases](https://github.com/telicity-ai/alpscity-plugins/releases).
 
 ```sh
-release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0
-npm install --prefix tools "$release/alpscity-plugin-cli-1.0.0.tgz"
+release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0
+npm install --prefix tools "$release/alpscity-plugin-cli-1.1.0.tgz"
 tools/node_modules/.bin/alpscity-plugin init hello
 cd hello
 npm install
@@ -20,6 +20,8 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
+SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a desktop released after 0.0.10. A plugin that uses none of them runs on 0.0.10 as before. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them.
+
 Use a unique reverse-domain id, request only the grants your plugin needs and keep the entry bundle in its own output directory. Review [the MIT license](LICENSE) before contributing.
 
 ## Catalog
@@ -28,7 +30,7 @@ Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.ca
 
 Run `npm run verify -- ai.telicity.catalog-hello --save` at the repository root with Node 24 or later. It verifies the latest catalog signature against [the public key](catalog-key.txt), checks the validity window and downloads one archive to compare its length and SHA-256. Omit `--save` to verify in memory. No npm install or login is needed for verification.
 
-The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull requests run checks without publication credentials. On main, separate jobs build the JS entry, assemble a package from that output and the reviewed files, and sign an index of immutable releases. The signing job runs no plugin code. It requires the main-only `catalog-signing` environment. The dedicated Ed25519 key is separate from plugin and application credentials. Review changes to the workflows, scripts, toolchain and public key as release changes.
+The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull requests run checks without publication credentials. On main, separate jobs build the JS entry, assemble a package from that output and the reviewed files, including any images in `assets/`, and sign an index of immutable releases. The signing job runs no plugin code. It requires the main-only `catalog-signing` environment. The dedicated Ed25519 key is separate from plugin and application credentials. Review changes to the workflows, scripts, toolchain and public key as release changes.
 
 The latest release contains `catalog.json`. Its payload and signature are base64 strings. Verify the signature over the payload bytes before decoding the UTF-8 JSON. Each schema 1 snapshot contains a strictly increasing sequence, Unix timestamps in seconds and a lifetime of at most 14 days. Clients must reject a lower sequence, different bytes at an equal sequence, an issue time over five minutes in the future or an expired snapshot. Tuesday publication renews the signature without replacing archives. If a run fails, rerun publication on current main. Keep older versions at their immutable URLs.
 

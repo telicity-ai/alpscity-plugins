@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": { "test": "node --test tests/*.mjs", "verify": "node scripts/verify.mjs" },
   "devDependencies": {
-    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-plugin-cli-1.0.0.tgz"
+    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0/alpscity-plugin-cli-1.1.0.tgz"
   }
 }
