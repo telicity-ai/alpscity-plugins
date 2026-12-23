@@ -20,14 +20,15 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
-SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a desktop released after 0.0.10. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
+SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a stable desktop newer than 0.0.10. Previews numbered 0.0.10.x gained them one at a time. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
 
 When you move a plugin from SDK 1.0.0 to 1.1.0:
 
-- **Network.** Desktops released after 0.0.10 let `host.fetch` reach any public HTTPS host. Desktop 0.0.10 still allows only the hosts in `permissions.network`, and the test host of SDK 1.1.0 no longer checks that list. While your plugin supports 0.0.10, list every host it contacts and try it there.
+- **Network.** Newer desktops let `host.fetch` reach any public HTTPS host. Stable 0.0.10 and the previews up to 0.0.10.4 still allow only the hosts in `permissions.network`, and the test host of SDK 1.1.0 no longer checks that list. While your plugin supports one of them, list every host it contacts and try it there.
 - **Navigation.** `pop()` from `useNavigation()`, called in a pushed view, removes that view only. In 1.0.0 it removed whichever view was on top. This holds on every desktop, because the SDK is bundled with the plugin.
-- **Split lists.** A list that already sets `split` showed as a plain list. Newer desktops open it in the wide window with the detail panel.
-- **Types.** `CommandContext` and `ToolContext` have a new required field, `locale`. The SDK fills it on every desktop, and so do `renderCommand`, `runNoViewCommand` and `callTool`. A TypeScript test that builds a context by hand has to add it.
+- **Split lists.** A list that already sets `split` showed as a plain list. Desktops with the detail panel open it in the wide window.
+- **Packaging.** The CLI treats an `assets/` folder beside `package.json` as images to ship, checks every file in it and requires `minAppVersion`. SDK 1.0.0 ignored such a folder. Keep development files elsewhere. The CLI also refuses a `minAppVersion` that is not a version such as 1.2.3 and an entry bundle inside `assets/`.
+- **Types.** `CommandContext` and `ToolContext` have a new required field, `locale`. The SDK fills it on every desktop, and so do `renderCommand`, `runNoViewCommand` and `callTool`. A TypeScript test that builds a context by hand has to add it, and one that implements `FakeView` itself has to add `loadMore`. The `icon` of `ListItem` can be an image object as well as a string, and `NodeKind` has new members. Code that reads either has to handle them.
 
 Use a unique reverse-domain id, request only the grants your plugin needs and keep the entry bundle in its own output directory. Review [the MIT license](LICENSE) before contributing.
 
