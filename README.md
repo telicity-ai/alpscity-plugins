@@ -20,7 +20,14 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
-SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a desktop released after 0.0.10. A plugin that uses none of them runs on 0.0.10 as before. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them.
+SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a desktop released after 0.0.10. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
+
+When you move a plugin from SDK 1.0.0 to 1.1.0:
+
+- **Network.** Desktops released after 0.0.10 let `host.fetch` reach any public HTTPS host. Desktop 0.0.10 still allows only the hosts in `permissions.network`, and the test host of SDK 1.1.0 no longer checks that list. While your plugin supports 0.0.10, list every host it contacts and try it there.
+- **Navigation.** `pop()` from `useNavigation()`, called in a pushed view, removes that view only. In 1.0.0 it removed whichever view was on top. This holds on every desktop, because the SDK is bundled with the plugin.
+- **Split lists.** A list that already sets `split` showed as a plain list. Newer desktops open it in the wide window with the detail panel.
+- **Types.** `CommandContext` and `ToolContext` have a new required field, `locale`. The SDK fills it on every desktop, and so do `renderCommand`, `runNoViewCommand` and `callTool`. A TypeScript test that builds a context by hand has to add it.
 
 Use a unique reverse-domain id, request only the grants your plugin needs and keep the entry bundle in its own output directory. Review [the MIT license](LICENSE) before contributing.
 
