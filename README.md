@@ -24,10 +24,10 @@ SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and
 
 SDK 1.2.0 adds `destructive` to `host.confirm`. It draws the button in red, for what cannot be undone. Desktop 0.0.11 and earlier ignore it.
 
-A plugin that moves from SDK 1.1.0 to 1.2.0 needs no change. These fixes come with the new packages, on every desktop:
+The code of a plugin that moves from SDK 1.1.0 to 1.2.0 needs no change. These fixes come with the new packages, on every desktop:
 
 - **Paged lists.** `usePagedRows` drops a page that arrives after its view closed or its search changed. An error thrown by `keyOf` counts as a failed page.
-- **Tools.** A tool whose result cannot be written as JSON, such as one with a `BigInt`, answers with an error. The caller waited until the time limit before.
+- **Tools.** A tool whose result cannot be written as JSON, such as one with a `BigInt`, answers with an error. The caller waited until the time limit before. In a test, `callTool` rejects for such a result.
 - **Icons.** `check` and `pack` warn when a manifest names a built-in icon that does not exist. The desktop shows a plug for it.
 
 When you move a plugin from SDK 1.0.0 to 1.1.0 or later:
