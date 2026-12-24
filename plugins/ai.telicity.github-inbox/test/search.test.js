@@ -125,6 +125,42 @@ test("typing again right after clearing the field does not bring the last result
     }
 });
 
+test("every input starts the pause again, also when the text ends up the same", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const inputs of [["", "old"], ["old"], ["older", "old"]]) {
+    const { view, sent } = await open(({ url }) => pages(url), "");
+    const type = (text) => view.dispatch(view.find("List"), "onSearchTextChange", text);
+    await type("old");
+    t.mock.timers.tick(300);
+    await Promise.all(inputs.map(type));
+    t.mock.timers.tick(300);
+    await view.settle();
+    assert.deepEqual(sent(), []);
+    t.mock.timers.tick(50);
+    await view.settle();
+    assert.equal(sent().length, 1);
+    // The pause that is over between a clear and its drawing belongs to no search.
+    await type("next");
+    t.mock.timers.tick(340);
+    const cleared = type("");
+    t.mock.timers.tick(20);
+    await cleared;
+    await view.settle();
+    assert.equal(await view.loadMore(), false);
+    assert.equal(sent().length, 1);
+    view.unmount();
+  }
+});
+
+test("a view that closes during the pause sends nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { view, sent } = await open(({ url }) => pages(url), "");
+  await view.dispatch(view.find("List"), "onSearchTextChange", "old");
+  view.unmount();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(sent(), []);
+});
+
 test("a row shows the owner's avatar from GitHub's image server only", async () => {
   const from = async (avatar_url) => {
     const item = { ...recorded.items[0], owner: { avatar_url } };

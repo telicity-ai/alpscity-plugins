@@ -8,27 +8,35 @@ import {
   usePagedRows,
   type Page,
 } from "@alpscity/react";
-import { createElement as h, useEffect, useState } from "react";
+import { createElement as h, useEffect, useRef, useState } from "react";
 import { problem, search, type Repo } from "./github.ts";
 import { explanation, text } from "./messages.ts";
 
 /** Signed-out search allows ten requests a minute, so a request waits for a pause in the typing. */
 const PAUSE = 350;
 
-function useSettled(value: string) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    if (value === settled) return;
-    const timer = setTimeout(() => setSettled(value), PAUSE);
-    return () => clearTimeout(timer);
-  }, [value, settled]);
-  return [settled, setSettled] as const;
+/**
+ * `query` is the text in the field and `settled` is what is searched: the same text after a pause in the typing.
+ * Every input cancels the wait of the one before it, whether or not React has drawn it yet. An empty field
+ * needs no request and settles at once, so the rows of the last search cannot come back.
+ */
+function useQuery(initial: string) {
+  const [query, setQuery] = useState(initial.trim());
+  const [settled, setSettled] = useState(query);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const type = (value: string) => {
+    const next = value.trim();
+    clearTimeout(timer.current);
+    setQuery(next);
+    if (next) timer.current = setTimeout(() => setSettled(next), PAUSE);
+    else setSettled("");
+  };
+  return { query, settled, type };
 }
 
 export function Search({ host, initial }: { host: Host; initial: string }) {
-  const [typed, setTyped] = useState(initial);
-  const query = typed.trim();
-  const [settled, settle] = useSettled(query);
+  const { query, settled, type } = useQuery(initial);
   const paged = usePagedRows<Repo>(
     async (page): Promise<Page<Repo>> => {
       try {
@@ -44,12 +52,6 @@ export function Search({ host, initial }: { host: Host; initial: string }) {
   const rows = query ? paged.rows : [];
   const error = query && !loading ? paged.error : undefined;
 
-  function type(value: string) {
-    setTyped(value);
-    // An empty field needs no request. Settling at once drops the rows of the last search, so typing again
-    // before the pause is over cannot bring them back.
-    if (!value.trim()) settle("");
-  }
   async function visit(url: string, copy: boolean) {
     try {
       if (copy) {
