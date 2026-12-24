@@ -1,6 +1,6 @@
 # GitHub for Alpscity
 
-Install GitHub from Browse Plugins. Search GitHub Repositories queries public repositories as you type, even while signed out. Return opens the selected repository in a browser. Command + Return copies its link.
+Install GitHub from Browse Plugins. It needs Alpscity 0.0.11 or later. Search GitHub Repositories queries public repositories as you type, even while signed out. Each row shows the owner's avatar. More results load 30 at a time as you near the end of the list, up to the 1,000 GitHub returns for one search. If GitHub's limit for signed-out searches, ten requests a minute, stops a later page, the loaded rows stay and Retry loads the page again. Return opens the selected repository in a browser. Command + C copies its link.
 
 Open GitHub Notifications and choose Connect GitHub. Choose an account and approve its use, or use the desktop's GitHub device sign-in when configured. The plugin receives account metadata and responses. The desktop handles credentials. A desktop without device sign-in can use an existing compatible connection. Disconnect it in Settings → Connections.
 
@@ -10,7 +10,7 @@ Check GitHub Notifications runs every five minutes. The first successful check s
 
 ## Access and verification
 
-- Public HTTPS requests go to `api.github.com` for repository search. Clipboard access copies the chosen link.
+- Public HTTPS requests go to `api.github.com` for repository search and carry the search text. The desktop downloads the owners' avatars of the rows on screen from `avatars.githubusercontent.com`. Clipboard access copies the chosen link.
 - The optional GitHub connector requests `notifications`. Its read and write permissions cover fetching notifications and the explicit inbox actions. Writes require a user action. The scheduled command reads only.
 - See [GitHub's notification endpoints](https://docs.github.com/en/rest/activity/notifications) and [device sign-in](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
 

@@ -49,17 +49,36 @@ function repoName(value: unknown): value is string {
     typeof value === "string" && /^[a-z0-9-]+\/[\w.-]+$/i.test(value) && !/\/\.{1,2}$/.test(value)
   );
 }
-export type Repo = { name: string; url: string; detail: string; stars: number };
-export async function search(host: Host, query: string): Promise<Repo[]> {
-  if (!query.trim()) return [];
+export type Repo = { name: string; url: string; detail: string; stars: number; avatar?: string };
+// Only GitHub's own image server, at the size of a row icon on a Retina display.
+function avatar(value: unknown) {
+  return typeof value === "string" &&
+    /^https:\/\/avatars\.githubusercontent\.com\/[\w/-]+\?v=\d+$/.test(value)
+    ? value + "&s=80"
+    : undefined;
+}
+function hasNext(res: FetchResponse) {
+  return /rel="next"/.test(res.headers.link ?? "");
+}
+/** One page of 30. GitHub stops after 1,000 results and then sends no link to a next page. */
+export async function search(
+  host: Host,
+  query: string,
+  page = 1,
+): Promise<{ rows: Repo[]; hasMore: boolean }> {
+  if (!query.trim()) return { rows: [], hasMore: false };
   const res = await host.fetch(
-    api + "/search/repositories?q=" + encodeURIComponent(query.trim()) + "&per_page=30",
+    api +
+      "/search/repositories?q=" +
+      encodeURIComponent(query.trim()) +
+      "&per_page=30&page=" +
+      page,
     { headers },
   );
   check(res);
   const { items } = JSON.parse(res.body);
   if (!Array.isArray(items)) throw new Failure("failed");
-  return items.flatMap((item) =>
+  const rows = items.flatMap((item) =>
     repoName(item?.full_name)
       ? [
           {
@@ -69,10 +88,12 @@ export async function search(host: Host, query: string): Promise<Repo[]> {
               .filter((v) => typeof v === "string")
               .join(" · "),
             stars: Number(item.stargazers_count) || 0,
+            avatar: avatar(item.owner?.avatar_url),
           },
         ]
       : [],
   );
+  return { rows, hasMore: hasNext(res) };
 }
 
 export type Thread = {
@@ -178,7 +199,7 @@ async function load(
       const row = thread(raw);
       if (row) rows.set(row.id, row);
     }
-    more = /rel="next"/.test(res.headers.link ?? "");
+    more = hasNext(res);
     if (!more) break;
   }
   return { items: [...rows.values()], more, interval };
