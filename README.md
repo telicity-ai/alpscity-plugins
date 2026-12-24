@@ -7,8 +7,8 @@ This repository hosts MIT-licensed plugin packages and public SDK releases for A
 Use Node.js 24 or later and npm. SDK 1.x targets plugin protocol 1. Download versioned packages and checksums from [SDK releases](https://github.com/telicity-ai/alpscity-plugins/releases).
 
 ```sh
-release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0
-npm install --prefix tools "$release/alpscity-plugin-cli-1.1.0.tgz"
+release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.2.0
+npm install --prefix tools "$release/alpscity-plugin-cli-1.2.0.tgz"
 tools/node_modules/.bin/alpscity-plugin init hello
 cd hello
 npm install
@@ -22,7 +22,15 @@ In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the
 
 SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need Alpscity 0.0.11 or later. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
 
-When you move a plugin from SDK 1.0.0 to 1.1.0:
+SDK 1.2.0 adds `destructive` to `host.confirm`. It draws the button in red, for what cannot be undone. Desktop 0.0.11 and earlier ignore it.
+
+The code of a plugin that moves from SDK 1.1.0 to 1.2.0 needs no change. These fixes come with the new packages, on every desktop:
+
+- **Paged lists.** `usePagedRows` drops a page that arrives after its view closed or its search changed. An error thrown by `keyOf` counts as a failed page.
+- **Tools.** A tool whose result cannot be written as JSON, such as one with a `BigInt`, answers with an error. The caller waited until the time limit before. In a test, `callTool` rejects for such a result.
+- **Icons.** `check` and `pack` warn when a manifest names a built-in icon that does not exist. The desktop shows a plug for it.
+
+When you move a plugin from SDK 1.0.0 to 1.1.0 or later:
 
 - **Network.** Newer desktops let `host.fetch` reach any public HTTPS host. Stable 0.0.10 and the previews up to 0.0.10.4 still allow only the hosts in `permissions.network`, and the test host of SDK 1.1.0 no longer checks that list. While your plugin supports one of them, list every host it contacts and try it there.
 - **Navigation.** `pop()` from `useNavigation()`, called in a pushed view, removes that view only. In 1.0.0 it removed whichever view was on top. This holds on every desktop, because the SDK is bundled with the plugin.
