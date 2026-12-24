@@ -17,6 +17,9 @@ const PAUSE = 350;
 
 function useSettled(value: string) {
   const [settled, setSettled] = useState(value);
+  // An empty field needs no request. Settling at once drops the rows of the last search, so typing again
+  // before the pause is over cannot bring them back.
+  if (value === "" && settled !== "") setSettled("");
   useEffect(() => {
     if (value === settled) return;
     const timer = setTimeout(() => setSettled(value), PAUSE);
@@ -65,8 +68,7 @@ export function Search({ host, initial }: { host: Host; initial: string }) {
       searchBarPlaceholder: text("Search GitHub repositories", "GitHub 저장소 검색"),
       isLoading: loading,
       onSearchTextChange: setTyped,
-      // Without a query the hook still holds the rows of the last one.
-      pagination: query ? paged.pagination : undefined,
+      pagination: paged.pagination,
     },
     error !== undefined
       ? h(ListItem, {
