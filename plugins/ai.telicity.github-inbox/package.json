@@ -1,6 +1,6 @@
 {
   "name": "github-inbox",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,19 +9,19 @@
     "check": "alpscity-plugin check"
   },
   "dependencies": {
-    "@alpscity/api": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-api-1.0.0.tgz",
-    "@alpscity/react": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-react-1.0.0.tgz",
+    "@alpscity/api": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0/alpscity-api-1.1.0.tgz",
+    "@alpscity/react": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0/alpscity-react-1.1.0.tgz",
     "react": "19.3.1"
   },
   "devDependencies": {
-    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.0.0/alpscity-plugin-cli-1.0.0.tgz",
+    "@alpscity/plugin-cli": "https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.1.0/alpscity-plugin-cli-1.1.0.tgz",
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
   },
   "alpscity": {
     "id": "ai.telicity.github-inbox",
     "title": "GitHub",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "protocol": 1,
     "main": "dist/plugin.js",
     "defaultCommand": "notifications",
@@ -64,9 +64,6 @@
       }
     ],
     "permissions": {
-      "network": [
-        "api.github.com"
-      ],
       "clipboard": true,
       "connectors": [
         {
@@ -85,7 +82,7 @@
     "author": "Telicity",
     "description": "Search public repositories and manage your GitHub notifications.",
     "homepage": "https://github.com/telicity-ai/alpscity-plugins/tree/main/plugins/ai.telicity.github-inbox",
-    "minAppVersion": "0.0.10",
+    "minAppVersion": "0.0.11",
     "preferences": [
       {
         "name": "notify",

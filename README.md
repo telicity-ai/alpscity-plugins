@@ -20,7 +20,7 @@ npx alpscity-plugin pack --out ../hello.alpscityplugin
 
 In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the archive and review the manifest. Run **Say Hello** in the palette to see your first command.
 
-SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need a stable desktop newer than 0.0.10. Preview 0.0.10.5 has only the paged lists, and earlier previews have none of these. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
+SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need Alpscity 0.0.11 or later. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
 
 When you move a plugin from SDK 1.0.0 to 1.1.0:
 
@@ -36,7 +36,7 @@ Use a unique reverse-domain id, request only the grants your plugin needs and ke
 
 ## Catalog
 
-Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.catalog-hello) sends no requests. [GitHub](plugins/ai.telicity.github-inbox) searches public repositories and checks notifications through a connected account. See [Contributing](CONTRIBUTING.md) to add or update a plugin.
+Each directory in [plugins](plugins) owns one id. [Hello](plugins/ai.telicity.catalog-hello) sends no requests and shows how to package an icon. [GitHub](plugins/ai.telicity.github-inbox) searches public repositories and checks notifications through a connected account. See [Contributing](CONTRIBUTING.md) to add or update a plugin.
 
 Run `npm run verify -- ai.telicity.catalog-hello --save` at the repository root with Node 24 or later. It verifies the latest catalog signature against [the public key](catalog-key.txt), checks the validity window and downloads one archive to compare its length and SHA-256. Omit `--save` to verify in memory. No npm install or login is needed for verification.
 

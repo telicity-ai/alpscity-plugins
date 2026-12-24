@@ -54,12 +54,13 @@ test("public search receives no credentials and links only to GitHub", async () 
       });
     },
   };
-  const rows = await search(host, "one & two");
+  const { rows, hasMore } = await search(host, "one & two");
   assert.deepEqual(
     rows.map((r) => r.url),
     ["https://github.com/octo/docs"],
   );
-  assert.deepEqual(await search(host, "  "), []);
+  assert.equal(hasMore, false);
+  assert.deepEqual(await search(host, "  "), { rows: [], hasMore: false });
 });
 
 test("unread first, then recent within repository, with reasons, age and participating filter", async () => {
