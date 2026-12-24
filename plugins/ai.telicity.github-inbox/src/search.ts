@@ -17,21 +17,18 @@ const PAUSE = 350;
 
 function useSettled(value: string) {
   const [settled, setSettled] = useState(value);
-  // An empty field needs no request. Settling at once drops the rows of the last search, so typing again
-  // before the pause is over cannot bring them back.
-  if (value === "" && settled !== "") setSettled("");
   useEffect(() => {
     if (value === settled) return;
     const timer = setTimeout(() => setSettled(value), PAUSE);
     return () => clearTimeout(timer);
   }, [value, settled]);
-  return settled;
+  return [settled, setSettled] as const;
 }
 
 export function Search({ host, initial }: { host: Host; initial: string }) {
   const [typed, setTyped] = useState(initial);
   const query = typed.trim();
-  const settled = useSettled(query);
+  const [settled, settle] = useSettled(query);
   const paged = usePagedRows<Repo>(
     async (page): Promise<Page<Repo>> => {
       try {
@@ -47,6 +44,12 @@ export function Search({ host, initial }: { host: Host; initial: string }) {
   const rows = query ? paged.rows : [];
   const error = query && !loading ? paged.error : undefined;
 
+  function type(value: string) {
+    setTyped(value);
+    // An empty field needs no request. Settling at once drops the rows of the last search, so typing again
+    // before the pause is over cannot bring them back.
+    if (!value.trim()) settle("");
+  }
   async function visit(url: string, copy: boolean) {
     try {
       if (copy) {
@@ -67,7 +70,7 @@ export function Search({ host, initial }: { host: Host; initial: string }) {
     {
       searchBarPlaceholder: text("Search GitHub repositories", "GitHub 저장소 검색"),
       isLoading: loading,
-      onSearchTextChange: setTyped,
+      onSearchTextChange: type,
       pagination: paged.pagination,
     },
     error !== undefined

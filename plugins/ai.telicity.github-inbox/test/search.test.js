@@ -102,20 +102,27 @@ test("typing sends one request after a pause, and clearing the field shows nothi
 
 test("typing again right after clearing the field does not bring the last results back", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { view, titles, sent } = await open(({ url }) => pages(url), "old");
-  assert.equal(titles()[0], "octo/old-0");
-  const type = (text) => view.dispatch(view.find("List"), "onSearchTextChange", text);
-  await type("");
-  t.mock.timers.tick(160);
-  await type("new");
-  assert.deepEqual(titles(), [], "a row of the old search could still be opened or copied");
-  assert.equal(view.findAll("Action").length, 0);
-  assert.equal(view.find("List").props.isLoading, true);
-  t.mock.timers.tick(350);
-  await view.settle();
-  assert.equal(titles()[0], "octo/new-0");
-  assert.equal(sent().length, 2);
-  view.unmount();
+  for (const together of [false, true])
+    for (const next of ["new", "old"]) {
+      const { view, titles, sent } = await open(({ url }) => pages(url), "old");
+      assert.equal(titles()[0], "octo/old-0");
+      const type = (text) => view.dispatch(view.find("List"), "onSearchTextChange", text);
+      if (together) await Promise.all([type(""), type(next)]);
+      else {
+        await type("");
+        t.mock.timers.tick(160);
+        await type(next);
+      }
+      await view.settle();
+      assert.deepEqual(titles(), [], "a row of the last search could still be opened or copied");
+      assert.equal(view.findAll("Action").length, 0);
+      assert.equal(view.find("List").props.isLoading, true);
+      t.mock.timers.tick(350);
+      await view.settle();
+      assert.equal(titles()[0], `octo/${next}-0`);
+      assert.equal(sent().length, 2);
+      view.unmount();
+    }
 });
 
 test("a row shows the owner's avatar from GitHub's image server only", async () => {
