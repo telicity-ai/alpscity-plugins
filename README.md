@@ -7,8 +7,8 @@ This repository hosts MIT-licensed plugin packages and public SDK releases for A
 Use Node.js 24 or later and npm. SDK 1.x targets plugin protocol 1. Download versioned packages and checksums from [SDK releases](https://github.com/telicity-ai/alpscity-plugins/releases).
 
 ```sh
-release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.2.0
-npm install --prefix tools "$release/alpscity-plugin-cli-1.2.0.tgz"
+release=https://github.com/telicity-ai/alpscity-plugins/releases/download/sdk-v1.3.0
+npm install --prefix tools "$release/alpscity-plugin-cli-1.3.0.tgz"
 tools/node_modules/.bin/alpscity-plugin init hello
 cd hello
 npm install
@@ -23,6 +23,19 @@ In Alpscity, choose Settings → Plugins → Install .alpscityplugin, select the
 SDK 1.1.0 adds list filters, date fields, a detail panel, grids, paged lists and images. They need Alpscity 0.0.11 or later. Set `minAppVersion` in the manifest when your plugin cannot do its job without one of them. A package with an `assets/` folder always needs it.
 
 SDK 1.2.0 adds `destructive` to `host.confirm`. It draws the button in red, for what cannot be undone. Desktop 0.0.11 and earlier ignore it.
+
+SDK 1.3.0 adds two permissions for Alpscity 0.0.12 or later. The user approves each with one switch at installation.
+
+- **`localNetwork`.** `host.fetch` reaches a device on the local network, such as a smart home hub or a NAS, by HTTPS or HTTP. Take the address from a preference, because it differs in every home. Pass `{ allowInvalidCertificate: true }` for a device with a certificate no authority signed. Such a request never goes to a public server. A service on this Mac still needs `localServices`.
+- **`appleScript`.** `host.runAppleScript(script, args, options)` runs AppleScript, or JavaScript for Automation with `{ language: "JavaScript" }`, and resolves with the text the script returns. The installer shows it as "Control other apps and run commands on this Mac". Pass values in `args` and read them from `argv`. Never build a script from text a user or a server gave you. The default time limit is 10 seconds and `timeoutMs` raises it to at most 60,000.
+
+Set `minAppVersion` to `0.0.12` in a plugin that needs either. An earlier desktop then does not run it and says why in Settings. Without `minAppVersion` an earlier desktop runs the plugin, shows no line for the permission and refuses the request. The catalog requires it. CLI 1.2.0 and earlier pass the two fields without checking them. CLI 1.3.0 checks that each is `true` or `false`.
+
+The code of a plugin that moves from SDK 1.2.0 to 1.3.0 needs no change. Tests and hand-written types can need one:
+
+- **Test host.** `createFakeHost` without `permissions` approves every grant, so a request to a device address such as `http://192.168.1.10/` now reaches your `fetch` handler. It was refused before. Pass `permissions: {}` where a test expects the refusal. With a permission set, a device address needs `localNetwork`. Pass `appleScript` to answer `host.runAppleScript`. No script runs in a test.
+- **Types.** `Host` has a new member, `runAppleScript`, and `HostRequest` a new method, `host/appleScript.run`. An object that implements `Host` by hand has to add the member. `host.automation.run` is deprecated, since no desktop implements it.
+- **Paged lists.** `usePagedRows` no longer calls `keyOf` for a page that arrives after its view closed.
 
 The code of a plugin that moves from SDK 1.1.0 to 1.2.0 needs no change. These fixes come with the new packages, on every desktop:
 
@@ -52,7 +65,7 @@ The [workflow](.github/workflows/catalog.yml) uses GitHub-hosted runners. Pull r
 
 The latest release contains `catalog.json`. Its payload and signature are base64 strings. Verify the signature over the payload bytes before decoding the UTF-8 JSON. Each schema 1 snapshot contains a strictly increasing sequence, Unix timestamps in seconds and a lifetime of at most 14 days. Clients must reject a lower sequence, different bytes at an equal sequence, an issue time over five minutes in the future or an expired snapshot. Tuesday publication renews the signature without replacing archives. If a run fails, rerun publication on current main. Keep older versions at their immutable URLs.
 
-To withdraw a plugin, remove its directory. To block a bad version, add an object with `id`, `version` and a plain-language `reason` to [revocations.json](revocations.json). Remove that version from the active list or publish its replacement at the same time. A signature establishes provenance. Users still review permissions at installation. On desktops with open network access, installation shows that a plugin can send requests to any public website. Older desktops, including 0.0.10, show the requested hosts.
+To withdraw a plugin, remove its directory. To block a bad version, add an object with `id`, `version` and a plain-language `reason` to [revocations.json](revocations.json). Remove that version from the active list or publish its replacement at the same time. A signature establishes provenance. Users still review permissions at installation. On desktops with open network access, installation shows that a plugin can send requests to any public website. Older desktops, including 0.0.10, show the requested hosts. From 0.0.12 it also shows a line for access to the local network and one for AppleScript when a plugin asks for them. A plugin with AppleScript acts with the user's account outside the sandbox, so reviewers read every script before a merge.
 
 ## Publication recovery
 
