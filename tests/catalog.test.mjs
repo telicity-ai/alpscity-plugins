@@ -74,6 +74,26 @@ test("directory ownership, reserved namespaces and increasing releases", () => {
       /permission/,
     );
   }
+  for (const key of ["localNetwork", "appleScript"]) {
+    const asking = (minAppVersion, value = true) => () =>
+      checkPackage(id, {
+        ...pkg,
+        alpscity: { ...manifest, minAppVersion, permissions: { [key]: value } },
+      });
+    for (const version of ["0.0.12", "0.1.0", "1.0.0"]) asking(version)();
+    for (const version of [undefined, "0.0.11", "0.0.9"])
+      assert.throws(asking(version), /needs minAppVersion 0\.0\.12/);
+    assert.throws(asking("0.0.12.1"), /x\.y\.z/);
+    asking(undefined, false)();
+    assert.throws(asking(undefined, "yes"), /needs minAppVersion 0\.0\.12/);
+  }
+  const both = (minAppVersion) => () =>
+    checkPackage(id, {
+      ...pkg,
+      alpscity: { ...manifest, minAppVersion, permissions: { localNetwork: true, appleScript: true } },
+    });
+  both("0.0.12")();
+  assert.throws(both("0.0.11"), /needs minAppVersion 0\.0\.12/);
 });
 test("signed bytes, expiration, order, duplicates and revocations", () => {
   const signed = envelope();

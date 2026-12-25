@@ -12,9 +12,13 @@ const reserved = new Set(
     (name) => "ai.telicity." + name,
   ),
 );
+/** Permissions that no stable release before this version knows. */
+const introduced = { localNetwork: "0.0.12", appleScript: "0.0.12" };
 const permissions = new Set([
   "network",
   "localServices",
+  "localNetwork",
+  "appleScript",
   "connectors",
   "clipboard",
   "secrets",
@@ -58,8 +62,16 @@ export function checkPackage(dir, pkg, previous) {
   }
   const home = new URL(m.homepage);
   assert(home.protocol === "https:" && !home.username && !home.password);
-  for (const key of Object.keys(m.permissions ?? {}))
+  for (const key of Object.keys(m.permissions ?? {})) {
     assert(permissions.has(key), `Unsupported catalog permission: ${key}`);
+    const since = introduced[key];
+    // An earlier stable release would install the plugin, show no line for the permission and refuse its requests.
+    if (since && m.permissions[key] !== false)
+      assert(
+        m.minAppVersion !== undefined && versionNumber(m.minAppVersion) >= versionNumber(since),
+        `The permission ${key} needs minAppVersion ${since} or later`,
+      );
+  }
   assert(
     m.commands.some((c) => c.keywords?.length),
     "Include search keywords",
