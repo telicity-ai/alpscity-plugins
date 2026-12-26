@@ -75,18 +75,24 @@ test("directory ownership, reserved namespaces and increasing releases", () => {
       /permission/,
     );
   }
-  for (const key of ["localNetwork", "appleScript"]) {
+  const since = [
+    ["localNetwork", "0.0.12", "0.0.11"],
+    ["appleScript", "0.0.12", "0.0.11"],
+    ["clipboardRead", "0.0.13", "0.0.12"],
+    ["selectedText", "0.0.13", "0.0.12"],
+  ];
+  for (const [key, first, before] of since) {
     const asking = (minAppVersion, value = true) => () =>
       checkPackage(id, {
         ...pkg,
         alpscity: { ...manifest, minAppVersion, permissions: { [key]: value } },
       });
-    for (const version of ["0.0.12", "0.1.0", "1.0.0"]) asking(version)();
-    for (const version of [undefined, "0.0.11", "0.0.9"])
-      assert.throws(asking(version), /needs minAppVersion 0\.0\.12/);
-    assert.throws(asking("0.0.12.1"), /x\.y\.z/);
+    const needs = new RegExp(`The permission ${key} needs minAppVersion ${first.replaceAll(".", "\\.")}`);
+    for (const version of [first, "0.1.0", "1.0.0"]) asking(version)();
+    for (const version of [undefined, before, "0.0.9"]) assert.throws(asking(version), needs);
+    assert.throws(asking(first + ".1"), /x\.y\.z/);
     asking(undefined, false)();
-    assert.throws(asking(undefined, "yes"), /needs minAppVersion 0\.0\.12/);
+    assert.throws(asking(undefined, "yes"), needs);
   }
   const both = (minAppVersion) => () =>
     checkPackage(id, {
@@ -139,7 +145,14 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
     );
     // Without a date of its own the check uses the date of the catalog, as publication does.
     assert.throws(held("0.0.13", { now: 0 }), /cannot be published/);
-    if (Number.isFinite(readableFrom)) held("0.0.13", { now: readableFrom })();
+    // The date of the catalog: 2027-01-09 at 06:00 UTC, the first full hour 14 days after Alpscity 0.0.13.
+    assert.equal(readableFrom, Date.parse("2027-01-09T06:00:00Z") / 1000);
+    assert(readableFrom >= Date.parse("2026-12-26T05:06:43Z") / 1000 + 14 * 86400);
+    assert.throws(
+      held("0.0.13", { now: readableFrom - 1 }),
+      new RegExp(what + " cannot be published before 2027-01-09T06:00Z"),
+    );
+    held("0.0.13", { now: readableFrom })();
   }
   // Other preferences and modes are read by every desktop.
   checkPackage(id, {
