@@ -6,7 +6,6 @@ import {
   checkPackage,
   digest,
   openCatalog,
-  readableFrom,
   validateEntry,
   validateRevocations,
 } from "../scripts/catalog.mjs";
@@ -102,59 +101,31 @@ test("directory ownership, reserved namespaces and increasing releases", () => {
   both("0.0.12")();
   assert.throws(both("0.0.11"), /needs minAppVersion 0\.0\.12/);
 });
-test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () => {
+test("directory preferences and menuBar commands are accepted with minAppVersion 0.0.13", () => {
   const folder = { name: "vault", type: "directory", title: "Notes folder" };
-  const inPlugin = { preferences: [folder], permissions: { folders: true } };
+  const inPlugin = { preferences: [folder] };
   const cases = [
     ["A directory preference", inPlugin],
     [
       "A directory preference",
-      {
-        commands: [{ ...manifest.commands[0], preferences: [folder] }],
-        permissions: { folders: true },
-      },
+      { commands: [{ ...manifest.commands[0], preferences: [folder] }] },
     ],
     [
       "A menuBar command",
       { commands: [...manifest.commands, { name: "unread", title: "Unread", mode: "menuBar" }] },
     ],
   ];
-  // 2001-09-09 at 01:46:40 UTC.
-  const opens = 1000000000;
   for (const [what, changes] of cases) {
-    const held = (minAppVersion, clock) => () =>
-      checkPackage(
-        id,
-        { ...pkg, alpscity: { ...manifest, ...changes, minAppVersion } },
-        undefined,
-        clock,
-      );
-    const refusal = new RegExp(
-      what + " cannot be published before 2001-09-09T01:46Z: desktops up to 0\\.0\\.12 refuse",
-    );
-    // No version in the manifest opens the catalog early.
-    for (const version of ["0.0.13", "1.0.0"]) {
-      assert.throws(held(version, { now: opens - 1, opens }), refusal);
-      held(version, { now: opens, opens })();
-    }
+    const check = (minAppVersion) => () =>
+      checkPackage(id, { ...pkg, alpscity: { ...manifest, ...changes, minAppVersion } });
+    for (const version of ["0.0.13", "1.0.0"]) check(version)();
     for (const version of [undefined, "0.0.12"])
-      assert.throws(held(version, { now: opens, opens }), /needs minAppVersion 0\.0\.13/);
-    assert.throws(
-      held("0.0.13", { now: opens, opens: Infinity }),
-      /until 14 days after Alpscity 0\.0\.13 is out/,
-    );
-    // Without a date of its own the check uses the date of the catalog, as publication does.
-    assert.throws(held("0.0.13", { now: 0 }), /cannot be published/);
-    // The date of the catalog: 2027-01-09 at 06:00 UTC, the first full hour 14 days after Alpscity 0.0.13.
-    assert.equal(readableFrom, Date.parse("2027-01-09T06:00:00Z") / 1000);
-    assert(readableFrom >= Date.parse("2026-12-26T05:06:43Z") / 1000 + 14 * 86400);
-    assert.throws(
-      held("0.0.13", { now: readableFrom - 1 }),
-      new RegExp(what + " cannot be published before 2027-01-09T06:00Z"),
-    );
-    held("0.0.13", { now: readableFrom })();
+      assert.throws(check(version), new RegExp(what + " needs minAppVersion 0\\.0\\.13"));
   }
-  // Other preferences and modes are read by every desktop.
+  // A realistic folder plugin declares permissions.folders as well and passes at 0.0.13.
+  const folderPlugin = { ...inPlugin, permissions: { folders: true } };
+  checkPackage(id, { ...pkg, alpscity: { ...manifest, ...folderPlugin, minAppVersion: "0.0.13" } });
+  // Other preferences and modes need no minimum version.
   checkPackage(id, {
     ...pkg,
     alpscity: {
@@ -163,13 +134,27 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
       commands: [{ ...manifest.commands[0], mode: "noView" }],
     },
   });
-  // A signed list with such an entry is not published, and one that was is not accepted, before the date.
-  const notes = { ...manifest, ...inPlugin, id: "com.example.notes", minAppVersion: "0.0.13" };
-  const both = [entry, { ...entry, manifest: notes, url: archive(notes).url }];
-  const early = envelope({ entries: both });
-  assert.throws(() => openCatalog(early, publicKey, 1030, opens), /cannot be published before/);
-  const late = envelope({ issuedAt: opens, expiresAt: opens + 100, entries: both });
-  assert.equal(openCatalog(late, publicKey, opens + 30, opens).entries.length, 2);
+  // Signed catalogs accept both entries with minAppVersion 0.0.13 and refuse an earlier version.
+  const notes = { ...manifest, ...folderPlugin, id: "com.example.notes", minAppVersion: "0.0.13" };
+  const bar = {
+    ...manifest,
+    commands: [...manifest.commands, { name: "unread", title: "Unread", mode: "menuBar" }],
+    id: "com.example.bar",
+    minAppVersion: "0.0.13",
+  };
+  const valid = envelope({
+    entries: [
+      entry,
+      { ...entry, manifest: notes, url: archive(notes).url },
+      { ...entry, manifest: bar, url: archive(bar).url },
+    ],
+  });
+  assert.equal(openCatalog(valid, publicKey, 1030).entries.length, 3);
+  const oldBar = { ...bar, minAppVersion: "0.0.12" };
+  const invalid = envelope({
+    entries: [entry, { ...entry, manifest: oldBar, url: archive(oldBar).url }],
+  });
+  assert.throws(() => openCatalog(invalid, publicKey, 1030), /A menuBar command needs minAppVersion 0\.0\.13/);
 });
 test("signed bytes, expiration, order, duplicates and revocations", () => {
   const signed = envelope();
