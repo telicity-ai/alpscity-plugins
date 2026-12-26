@@ -13,7 +13,28 @@ const reserved = new Set(
   ),
 );
 /** Permissions that no stable release before this version knows. */
-const introduced = { localNetwork: "0.0.12", appleScript: "0.0.12" };
+const introduced = { localNetwork: "0.0.12", appleScript: "0.0.12", folders: "0.0.13" };
+/**
+ * What a desktop up to 0.0.12 cannot read in a manifest. Such a desktop reads every manifest of the signed
+ * list before it accepts the list, so one entry with one of these makes it refuse the whole list, also for
+ * the plugins it could run. `minAppVersion` does not help: that desktop does not get as far as reading it.
+ * Alpscity 0.0.13 is the first release that lists an entry it cannot read and goes on.
+ */
+const unreadable = {
+  since: "0.0.13",
+  found(m) {
+    const preferences = [m, ...(m.commands ?? [])].flatMap((owner) => owner.preferences ?? []);
+    if (preferences.some((p) => p?.type === "directory")) return "A directory preference";
+    if ((m.commands ?? []).some((c) => c?.mode === "menuBar")) return "A menuBar command";
+  },
+};
+/**
+ * Unix time in seconds from which the catalog takes a manifest with something of `unreadable`: 14 days
+ * after Alpscity 0.0.13 was published. The desktop reports nothing about its use, so the time since the
+ * release, in which every running desktop was offered the update, stands in for a count. Infinity while
+ * that release is not out.
+ */
+export const readableFrom = Infinity;
 const permissions = new Set([
   "network",
   "localServices",
@@ -25,6 +46,7 @@ const permissions = new Set([
   "openSchemes",
   "spotlight",
   "timers",
+  "folders",
 ]);
 
 export function archive({ id, version }) {
@@ -46,7 +68,8 @@ function versionNumber(s) {
   );
   return s.split(".").reduce((n, v) => n * 1000000000n + BigInt(v), 0n);
 }
-export function checkPackage(dir, pkg, previous) {
+export function checkPackage(dir, pkg, previous, clock = {}) {
+  const { now = Math.floor(Date.now() / 1000), opens = readableFrom } = clock;
   const m = pkg.alpscity;
   identity(m.id);
   assert.equal(m.id, dir, "Plugin id must match its unique directory");
@@ -76,6 +99,21 @@ export function checkPackage(dir, pkg, previous) {
     m.commands.some((c) => c.keywords?.length),
     "Include search keywords",
   );
+  const held = unreadable.found(m);
+  if (held) {
+    const when = Number.isFinite(opens)
+      ? `before ${new Date(opens * 1000).toISOString().slice(0, 10)}`
+      : `until 14 days after Alpscity ${unreadable.since} is out`;
+    assert(
+      now >= opens,
+      `${held} cannot be published ${when}: desktops up to 0.0.12 refuse a catalog with one`,
+    );
+    assert(
+      m.minAppVersion !== undefined &&
+        versionNumber(m.minAppVersion) >= versionNumber(unreadable.since),
+      `${held} needs minAppVersion ${unreadable.since} or later`,
+    );
+  }
 }
 export function validateRevocations(list) {
   assert(Array.isArray(list));
@@ -93,9 +131,9 @@ export function validateRevocations(list) {
   }
   return revoked;
 }
-export function validateEntry(e, bytes) {
+export function validateEntry(e, bytes, clock) {
   const { manifest: m } = e;
-  checkPackage(m.id, { version: m.version, license: "MIT", alpscity: m });
+  checkPackage(m.id, { version: m.version, license: "MIT", alpscity: m }, undefined, clock);
   assert.equal(e.homepage, m.homepage);
   assert.equal(e.url, archive(m).url);
   assert(Number.isSafeInteger(e.publishedAt) && e.publishedAt > 0);
@@ -117,7 +155,12 @@ export function pin() {
     format: "jwk",
   });
 }
-export function openCatalog(envelope, key = pin(), now = Math.floor(Date.now() / 1000)) {
+export function openCatalog(
+  envelope,
+  key = pin(),
+  now = Math.floor(Date.now() / 1000),
+  opens = readableFrom,
+) {
   const bytes = Buffer.from(envelope.payload, "base64");
   assert(
     verify(null, bytes, key, Buffer.from(envelope.signature, "base64")),
@@ -136,7 +179,7 @@ export function openCatalog(envelope, key = pin(), now = Math.floor(Date.now() /
   const ids = new Set();
   assert(Array.isArray(doc.entries));
   for (const e of doc.entries) {
-    validateEntry(e);
+    validateEntry(e, undefined, { now, opens });
     const { id, version } = e.manifest;
     assert(!revoked.has(id + "@" + version), "Cannot offer a revoked version");
     assert(!ids.has(id), "Duplicate entry");

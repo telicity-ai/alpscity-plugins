@@ -6,6 +6,7 @@ import {
   checkPackage,
   digest,
   openCatalog,
+  readableFrom,
   validateEntry,
   validateRevocations,
 } from "../scripts/catalog.mjs";
@@ -94,6 +95,68 @@ test("directory ownership, reserved namespaces and increasing releases", () => {
     });
   both("0.0.12")();
   assert.throws(both("0.0.11"), /needs minAppVersion 0\.0\.12/);
+});
+test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () => {
+  const folder = { name: "vault", type: "directory", title: "Notes folder" };
+  const inPlugin = { preferences: [folder], permissions: { folders: true } };
+  const cases = [
+    ["A directory preference", inPlugin],
+    [
+      "A directory preference",
+      {
+        commands: [{ ...manifest.commands[0], preferences: [folder] }],
+        permissions: { folders: true },
+      },
+    ],
+    [
+      "A menuBar command",
+      { commands: [...manifest.commands, { name: "unread", title: "Unread", mode: "menuBar" }] },
+    ],
+  ];
+  // 2001-09-09.
+  const opens = 1000000000;
+  for (const [what, changes] of cases) {
+    const held = (minAppVersion, clock) => () =>
+      checkPackage(
+        id,
+        { ...pkg, alpscity: { ...manifest, ...changes, minAppVersion } },
+        undefined,
+        clock,
+      );
+    const refusal = new RegExp(
+      what + " cannot be published before 2001-09-09: desktops up to 0\\.0\\.12 refuse",
+    );
+    // No version in the manifest opens the catalog early.
+    for (const version of ["0.0.13", "1.0.0"]) {
+      assert.throws(held(version, { now: opens - 1, opens }), refusal);
+      held(version, { now: opens, opens })();
+    }
+    for (const version of [undefined, "0.0.12"])
+      assert.throws(held(version, { now: opens, opens }), /needs minAppVersion 0\.0\.13/);
+    assert.throws(
+      held("0.0.13", { now: opens, opens: Infinity }),
+      /until 14 days after Alpscity 0\.0\.13 is out/,
+    );
+    // Without a clock the check reads the time and the date of the catalog, as publication does.
+    if (Date.now() / 1000 < readableFrom) assert.throws(held("0.0.13"), /cannot be published/);
+    else held("0.0.13")();
+  }
+  // Other preferences and modes are read by every desktop.
+  checkPackage(id, {
+    ...pkg,
+    alpscity: {
+      ...manifest,
+      preferences: [{ name: "token", type: "password", title: "Token" }],
+      commands: [{ ...manifest.commands[0], mode: "noView", interval: "5m" }],
+    },
+  });
+  // A signed list with such an entry is not published, and one that was is not accepted, before the date.
+  const notes = { ...manifest, ...inPlugin, id: "com.example.notes", minAppVersion: "0.0.13" };
+  const both = [entry, { ...entry, manifest: notes, url: archive(notes).url }];
+  const early = envelope({ entries: both });
+  assert.throws(() => openCatalog(early, publicKey, 1030, opens), /cannot be published before/);
+  const late = envelope({ issuedAt: opens, expiresAt: opens + 100, entries: both });
+  assert.equal(openCatalog(late, publicKey, opens + 30, opens).entries.length, 2);
 });
 test("signed bytes, expiration, order, duplicates and revocations", () => {
   const signed = envelope();
