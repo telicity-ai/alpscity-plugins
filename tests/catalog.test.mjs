@@ -145,7 +145,14 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
     );
     // Without a date of its own the check uses the date of the catalog, as publication does.
     assert.throws(held("0.0.13", { now: 0 }), /cannot be published/);
-    if (Number.isFinite(readableFrom)) held("0.0.13", { now: readableFrom })();
+    // The date of the catalog: 2027-01-09 at 06:00 UTC, the first full hour 14 days after Alpscity 0.0.13.
+    assert.equal(readableFrom, Date.parse("2027-01-09T06:00:00Z") / 1000);
+    assert(readableFrom >= Date.parse("2026-12-26T05:06:43Z") / 1000 + 14 * 86400);
+    assert.throws(
+      held("0.0.13", { now: readableFrom - 1 }),
+      new RegExp(what + " cannot be published before 2027-01-09T06:00Z"),
+    );
+    held("0.0.13", { now: readableFrom })();
   }
   // Other preferences and modes are read by every desktop.
   checkPackage(id, {
