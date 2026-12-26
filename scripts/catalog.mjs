@@ -13,7 +13,13 @@ const reserved = new Set(
   ),
 );
 /** Permissions that no stable release before this version knows. */
-const introduced = { localNetwork: "0.0.12", appleScript: "0.0.12", folders: "0.0.13" };
+const introduced = {
+  localNetwork: "0.0.12",
+  appleScript: "0.0.12",
+  clipboardRead: "0.0.13",
+  selectedText: "0.0.13",
+  folders: "0.0.13",
+};
 /**
  * What a desktop up to 0.0.12 cannot read in a manifest. Such a desktop reads every manifest of the signed
  * list before it accepts the list, so one entry with one of these makes it refuse the whole list, also for
@@ -34,9 +40,10 @@ const unreadable = {
  * Unix time in seconds from which the catalog takes a manifest with something of `unreadable`: 14 days
  * after Alpscity 0.0.13 was published. The desktop reports nothing about its use, so time stands in for a
  * count: in two weeks a desktop that looks for updates, which it does unless the user turned that off, is
- * offered the release many times. Infinity while that release is not out.
+ * offered the release many times. The release was published on 2026-12-26 at 05:06 UTC, and this is
+ * 2027-01-09 at 06:00 UTC, the first full hour after the 14 days.
  */
-export const readableFrom = Infinity;
+export const readableFrom = 1799474400;
 const permissions = new Set([
   "network",
   "localServices",
@@ -44,6 +51,8 @@ const permissions = new Set([
   "appleScript",
   "connectors",
   "clipboard",
+  "clipboardRead",
+  "selectedText",
   "secrets",
   "openSchemes",
   "spotlight",

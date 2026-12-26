@@ -75,18 +75,24 @@ test("directory ownership, reserved namespaces and increasing releases", () => {
       /permission/,
     );
   }
-  for (const key of ["localNetwork", "appleScript"]) {
+  const since = [
+    ["localNetwork", "0.0.12", "0.0.11"],
+    ["appleScript", "0.0.12", "0.0.11"],
+    ["clipboardRead", "0.0.13", "0.0.12"],
+    ["selectedText", "0.0.13", "0.0.12"],
+  ];
+  for (const [key, first, before] of since) {
     const asking = (minAppVersion, value = true) => () =>
       checkPackage(id, {
         ...pkg,
         alpscity: { ...manifest, minAppVersion, permissions: { [key]: value } },
       });
-    for (const version of ["0.0.12", "0.1.0", "1.0.0"]) asking(version)();
-    for (const version of [undefined, "0.0.11", "0.0.9"])
-      assert.throws(asking(version), /needs minAppVersion 0\.0\.12/);
-    assert.throws(asking("0.0.12.1"), /x\.y\.z/);
+    const needs = new RegExp(`The permission ${key} needs minAppVersion ${first.replaceAll(".", "\\.")}`);
+    for (const version of [first, "0.1.0", "1.0.0"]) asking(version)();
+    for (const version of [undefined, before, "0.0.9"]) assert.throws(asking(version), needs);
+    assert.throws(asking(first + ".1"), /x\.y\.z/);
     asking(undefined, false)();
-    assert.throws(asking(undefined, "yes"), /needs minAppVersion 0\.0\.12/);
+    assert.throws(asking(undefined, "yes"), needs);
   }
   const both = (minAppVersion) => () =>
     checkPackage(id, {
