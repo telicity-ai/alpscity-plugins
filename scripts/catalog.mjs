@@ -18,7 +18,9 @@ const introduced = { localNetwork: "0.0.12", appleScript: "0.0.12", folders: "0.
  * What a desktop up to 0.0.12 cannot read in a manifest. Such a desktop reads every manifest of the signed
  * list before it accepts the list, so one entry with one of these makes it refuse the whole list, also for
  * the plugins it could run. `minAppVersion` does not help: that desktop does not get as far as reading it.
- * Alpscity 0.0.13 is the first release that lists an entry it cannot read and goes on.
+ * Alpscity 0.0.13 is the first release that lists an entry it cannot read and goes on. A value that a
+ * later desktop adds to a field of fixed values before `readableFrom` belongs here too, because a desktop
+ * up to 0.0.12 cannot read it either. One that is added after that time needs `minAppVersion` only.
  */
 const unreadable = {
   since: "0.0.13",
@@ -30,9 +32,9 @@ const unreadable = {
 };
 /**
  * Unix time in seconds from which the catalog takes a manifest with something of `unreadable`: 14 days
- * after Alpscity 0.0.13 was published. The desktop reports nothing about its use, so the time since the
- * release, in which every running desktop was offered the update, stands in for a count. Infinity while
- * that release is not out.
+ * after Alpscity 0.0.13 was published. The desktop reports nothing about its use, so time stands in for a
+ * count: in two weeks a desktop that looks for updates, which it does unless the user turned that off, is
+ * offered the release many times. Infinity while that release is not out.
  */
 export const readableFrom = Infinity;
 const permissions = new Set([
@@ -102,7 +104,7 @@ export function checkPackage(dir, pkg, previous, clock = {}) {
   const held = unreadable.found(m);
   if (held) {
     const when = Number.isFinite(opens)
-      ? `before ${new Date(opens * 1000).toISOString().slice(0, 10)}`
+      ? `before ${new Date(opens * 1000).toISOString().slice(0, 16)}Z`
       : `until 14 days after Alpscity ${unreadable.since} is out`;
     assert(
       now >= opens,

@@ -22,7 +22,7 @@ const manifest = {
   main: "dist/plugin.js",
   protocol: 1,
   permissions: {},
-  commands: [{ name: "hello", title: "Hello", keywords: ["hello"] }],
+  commands: [{ name: "hello", title: "Hello", mode: "view", keywords: ["hello"] }],
 };
 const pkg = { version: manifest.version, alpscity: manifest, license: "MIT" };
 const data = Buffer.from("fixture");
@@ -113,7 +113,7 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
       { commands: [...manifest.commands, { name: "unread", title: "Unread", mode: "menuBar" }] },
     ],
   ];
-  // 2001-09-09.
+  // 2001-09-09 at 01:46:40 UTC.
   const opens = 1000000000;
   for (const [what, changes] of cases) {
     const held = (minAppVersion, clock) => () =>
@@ -124,7 +124,7 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
         clock,
       );
     const refusal = new RegExp(
-      what + " cannot be published before 2001-09-09: desktops up to 0\\.0\\.12 refuse",
+      what + " cannot be published before 2001-09-09T01:46Z: desktops up to 0\\.0\\.12 refuse",
     );
     // No version in the manifest opens the catalog early.
     for (const version of ["0.0.13", "1.0.0"]) {
@@ -137,17 +137,17 @@ test("a manifest that desktops up to 0.0.12 cannot read waits for its date", () 
       held("0.0.13", { now: opens, opens: Infinity }),
       /until 14 days after Alpscity 0\.0\.13 is out/,
     );
-    // Without a clock the check reads the time and the date of the catalog, as publication does.
-    if (Date.now() / 1000 < readableFrom) assert.throws(held("0.0.13"), /cannot be published/);
-    else held("0.0.13")();
+    // Without a date of its own the check uses the date of the catalog, as publication does.
+    assert.throws(held("0.0.13", { now: 0 }), /cannot be published/);
+    if (Number.isFinite(readableFrom)) held("0.0.13", { now: readableFrom })();
   }
   // Other preferences and modes are read by every desktop.
   checkPackage(id, {
     ...pkg,
     alpscity: {
       ...manifest,
-      preferences: [{ name: "token", type: "password", title: "Token" }],
-      commands: [{ ...manifest.commands[0], mode: "noView", interval: "5m" }],
+      preferences: [{ name: "greeting", type: "textfield", title: "Greeting" }],
+      commands: [{ ...manifest.commands[0], mode: "noView" }],
     },
   });
   // A signed list with such an entry is not published, and one that was is not accepted, before the date.
