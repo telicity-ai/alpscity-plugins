@@ -21,12 +21,9 @@ const introduced = {
   folders: "0.0.13",
 };
 /**
- * What a desktop up to 0.0.12 cannot read in a manifest. Such a desktop reads every manifest of the signed
- * list before it accepts the list, so one entry with one of these makes it refuse the whole list, also for
- * the plugins it could run. `minAppVersion` does not help: that desktop does not get as far as reading it.
- * Alpscity 0.0.13 is the first release that lists an entry it cannot read and goes on. A value that a
- * later desktop adds to a field of fixed values before `readableFrom` belongs here too, because a desktop
- * up to 0.0.12 cannot read it either. One that is added after that time needs `minAppVersion` only.
+ * Manifest values that desktops up to 0.0.12 cannot read. Alpscity 0.0.13 is the first release that
+ * supports them and keeps an entry it cannot read when parsing the catalog. The catalog accepts both
+ * now with `minAppVersion` 0.0.13 or later.
  */
 const unreadable = {
   since: "0.0.13",
@@ -36,14 +33,6 @@ const unreadable = {
     if ((m.commands ?? []).some((c) => c?.mode === "menuBar")) return "A menuBar command";
   },
 };
-/**
- * Unix time in seconds from which the catalog takes a manifest with something of `unreadable`: 14 days
- * after Alpscity 0.0.13 was published. The desktop reports nothing about its use, so time stands in for a
- * count: in two weeks a desktop that looks for updates, which it does unless the user turned that off, is
- * offered the release many times. The release was published on 2026-12-26 at 05:06 UTC, and this is
- * 2027-01-09 at 06:00 UTC, the first full hour after the 14 days.
- */
-export const readableFrom = 1799474400;
 const permissions = new Set([
   "network",
   "localServices",
@@ -79,8 +68,7 @@ function versionNumber(s) {
   );
   return s.split(".").reduce((n, v) => n * 1000000000n + BigInt(v), 0n);
 }
-export function checkPackage(dir, pkg, previous, clock = {}) {
-  const { now = Math.floor(Date.now() / 1000), opens = readableFrom } = clock;
+export function checkPackage(dir, pkg, previous) {
   const m = pkg.alpscity;
   identity(m.id);
   assert.equal(m.id, dir, "Plugin id must match its unique directory");
@@ -110,19 +98,12 @@ export function checkPackage(dir, pkg, previous, clock = {}) {
     m.commands.some((c) => c.keywords?.length),
     "Include search keywords",
   );
-  const held = unreadable.found(m);
-  if (held) {
-    const when = Number.isFinite(opens)
-      ? `before ${new Date(opens * 1000).toISOString().slice(0, 16)}Z`
-      : `until 14 days after Alpscity ${unreadable.since} is out`;
-    assert(
-      now >= opens,
-      `${held} cannot be published ${when}: desktops up to 0.0.12 refuse a catalog with one`,
-    );
+  const feature = unreadable.found(m);
+  if (feature) {
     assert(
       m.minAppVersion !== undefined &&
         versionNumber(m.minAppVersion) >= versionNumber(unreadable.since),
-      `${held} needs minAppVersion ${unreadable.since} or later`,
+      `${feature} needs minAppVersion ${unreadable.since} or later`,
     );
   }
 }
@@ -142,9 +123,9 @@ export function validateRevocations(list) {
   }
   return revoked;
 }
-export function validateEntry(e, bytes, clock) {
+export function validateEntry(e, bytes) {
   const { manifest: m } = e;
-  checkPackage(m.id, { version: m.version, license: "MIT", alpscity: m }, undefined, clock);
+  checkPackage(m.id, { version: m.version, license: "MIT", alpscity: m });
   assert.equal(e.homepage, m.homepage);
   assert.equal(e.url, archive(m).url);
   assert(Number.isSafeInteger(e.publishedAt) && e.publishedAt > 0);
@@ -166,12 +147,7 @@ export function pin() {
     format: "jwk",
   });
 }
-export function openCatalog(
-  envelope,
-  key = pin(),
-  now = Math.floor(Date.now() / 1000),
-  opens = readableFrom,
-) {
+export function openCatalog(envelope, key = pin(), now = Math.floor(Date.now() / 1000)) {
   const bytes = Buffer.from(envelope.payload, "base64");
   assert(
     verify(null, bytes, key, Buffer.from(envelope.signature, "base64")),
@@ -190,7 +166,7 @@ export function openCatalog(
   const ids = new Set();
   assert(Array.isArray(doc.entries));
   for (const e of doc.entries) {
-    validateEntry(e, undefined, { now, opens });
+    validateEntry(e);
     const { id, version } = e.manifest;
     assert(!revoked.has(id + "@" + version), "Cannot offer a revoked version");
     assert(!ids.has(id), "Duplicate entry");
